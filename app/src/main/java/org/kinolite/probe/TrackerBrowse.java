@@ -28,7 +28,7 @@ final class TrackerBrowse {
     static List<TrackerLibrary.Release> rutor(boolean series)throws Exception{
         List<TrackerLibrary.Release> rows=new ArrayList<>();int ok=0;
         // Category paths confirmed against the published category navigation.
-        for(String path:series?new String[]{"/seriali"}:new String[]{"/kino","/nashe_kino"}){
+        for(String path:series?new String[]{"/seriali","/browse/0/16/0/0"}:new String[]{"/kino","/nashe_kino"}){
             if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
             try{rows.addAll(parseRutor(fetch(RU+path),series));ok++;}catch(IOException e){if(Thread.currentThread().isInterrupted())throw e;}
         }

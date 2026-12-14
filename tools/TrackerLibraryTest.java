@@ -14,6 +14,10 @@ public final class TrackerLibraryTest {
         if(!work.get(0).releases.get(0).source.equals("RuTracker"))throw new AssertionError("rank");
         if(TrackerLibrary.group(rows,"Test",false).size()!=1)throw new AssertionError("query");
         if(TrackerLibrary.group(rows,"нет такого",true).size()!=0)throw new AssertionError("no results");
+        List<TrackerLibrary.Release> serial=Arrays.asList(
+            new TrackerLibrary.Release("Rutor","10","Мой сериал [S01] (2020) 720p",2,true),
+            new TrackerLibrary.Release("RuTracker","11","Мой сериал [01-02 из 02] (2020) 1080p",4,true));
+        if(TrackerLibrary.group(serial,"",true).size()!=1)throw new AssertionError("season label");
         System.out.println("TrackerLibraryTest PASS");
     }
 }

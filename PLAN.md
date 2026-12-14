@@ -102,3 +102,7 @@
 
 ## 0.7.4 acceptance checkpoint
 [CI run 49387057249](https://github.com/redkin111-create/Kinolite-rs/actions/runs/49387057249), acceptance SHA 5d31f993ad139d01c43d1b511d0e6b7865c99b19, differs from source SHA 92ee56efcf73bfb24724e1f582ed1c265e91055b only by the isolated workflow push trigger. Rust 34/34, Java 89/89, bundled sources 123/10/121 PASS. Both old spike and actual session actor host test PASS: 65,536 / 3,002,565 bytes (2.18%), matching bytes at start and offset 1,501,282, ACTOR_STOP_CLEANUP_PASS. Android job: in_progress, conclusion pending; no verified APK artifact at checkpoint. Physical Android/TV playback, live archive API, remote seed availability, memory/disk measurements NOT RUN. Magnet, rolling cache, movie-to-release matching, RuTracker/Rutor and full modern catalogue remain unimplemented. No emulators. Main workflow remains manual.
+
+
+## 0.8.0-dev — automatic tracker library
+WRITTEN / NOT BUILT / LIVE NOT VERIFIED. See [tracker library plan](docs/tracker-library-0.8.md). Native two-provider public catalogue, grouping, reported seed sorting, local title filter and partial failures. Direct authorized playback resolution and RuTracker login are still pending. Existing IPTV and manual torrent playback preserved. Manual CI only; do not trigger without owner request.

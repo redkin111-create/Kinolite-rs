@@ -16,7 +16,10 @@ final class TrackerLibrary {
             Matcher m=YEAR.matcher(raw);
             year=m.find()?m.group(1):"";
             String name=year.isEmpty()?raw:raw.substring(0,m.start());
-            if(series)name=SERIES.matcher(name).replaceFirst("");
+            if(series){
+                name=name.replaceAll("(?iu)\\s*\\[(?:S\\d{1,2}[^\\]]*|\\d{1,3}(?:x\\d{1,3}|[-–]\\d{1,3}|\\s+из\\s+\\d{1,3})[^\\]]*)\\]\\s*"," ");
+                name=SERIES.matcher(name).replaceFirst("");
+            }
             int slash=name.indexOf(" / ");if(slash>0)name=name.substring(0,slash);
             name=name.replaceFirst("^[\\s\\[]+","").replaceFirst("[\\s:;,\\-\\[(]+$","").trim();
             title=name.isEmpty()?raw:name;
