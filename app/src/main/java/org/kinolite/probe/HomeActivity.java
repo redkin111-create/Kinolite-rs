@@ -109,7 +109,7 @@ public final class HomeActivity extends Activity {
         status.setGravity(Gravity.CENTER);
         heading.setVisibility(View.GONE);
         status.setTextSize(13);status.setGravity(Gravity.START);status.setVisibility(View.GONE);
-        importM3u=tab("Источник IPTV",NativeCore.CHANNELS);
+        importM3u=tab("Источники",NativeCore.CHANNELS);
         importM3u.setOnClickListener(v -> sourceMenu());
         LinearLayout toolbar=new LinearLayout(this);toolbar.setGravity(Gravity.CENTER_VERTICAL);
         toolbar.addView(importM3u,new LinearLayout.LayoutParams(dp(112),dp(40)));
@@ -221,7 +221,14 @@ public final class HomeActivity extends Activity {
                 }
                 renderRows(kind);
                 if(kind!=NativeCore.CHANNELS||!"ok".equals(data.status)){status.setText(message(data));status.setVisibility(status.length()>0?View.VISIBLE:View.GONE);}
-                if(kind==NativeCore.CHANNELS&&restoreChannelFocus){restoreChannelFocus=false;for(int i=0;i<visibleItems.size();i++){if(returnChannel.equals(visibleItems.get(i).id)){list.requestFocus();list.setSelection(i);break;}}}
+                if(kind==NativeCore.CHANNELS&&restoreChannelFocus){
+                    restoreChannelFocus=false;int index=ChannelNavigation.index(visibleItems,returnChannel);
+                    if(index<0&&ChannelNavigation.index(snapshot.items,returnChannel)>=0){
+                        selectedGroup=null;channelQuery="";updatingSearch=true;search.setText("");updatingSearch=false;
+                        renderRows(kind);index=ChannelNavigation.index(visibleItems,returnChannel);
+                    }
+                    if(index>=0){list.requestFocus();list.setSelection(index);}
+                }
                 more.setVisibility(kind==NativeCore.SERIES&&!data.nextCursor.isEmpty()?View.VISIBLE:View.GONE);
             });
         });

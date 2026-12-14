@@ -148,14 +148,14 @@ public final class IptvActivity extends Activity {
     @Override protected void onResume(){super.onResume();started=true;immersive();if(player==null)open();}
     private void scheduleHide(){
         ui.removeCallbacks(hide);
-        if(started&&chrome.getVisibility()==View.VISIBLE&&!drawerOpen&&modal==null&&player!=null&&player.isPlaying()&&!failed)ui.postDelayed(hide,4000);
+        if(started&&chrome.getVisibility()==View.VISIBLE&&!drawerOpen&&modal==null&&player!=null&&player.isPlaying()&&!failed&&guide.getVisibility()!=View.VISIBLE)ui.postDelayed(hide,4000);
     }
     private void showControls(boolean focus){
         if(drawerOpen)return;chrome.setVisibility(View.VISIBLE);
         if(focus)pauseButton.requestFocus();scheduleHide();
     }
     private void hideControls(){
-        ui.removeCallbacks(hide);chrome.setVisibility(View.GONE);surface.requestFocus();
+        ui.removeCallbacks(hide);cancelGuide();chrome.setVisibility(View.GONE);surface.requestFocus();
     }
     private void updateChannel(){
         int index=ChannelNavigation.index(channels,id);
@@ -201,7 +201,7 @@ public final class IptvActivity extends Activity {
                 @Override public void ended(){displayStatus("Трансляция завершилась. Переподключитесь.",true);}
                 @Override public void state(int state,boolean playing){
                     if(!started)return;
-                    pauseButton.setText(playing?"Пауза":"Продолжить");
+                    pauseButton.setText(player!=null&&player.wantsToPlay()?"Пауза":"Продолжить");
                     if(state==Player.STATE_BUFFERING&&!failed){busy.setText("Буферизация…");busy.setVisibility(View.VISIBLE);}
                     if(state==Player.STATE_READY&&!failed)busy.setVisibility(View.GONE);
                     if(playing)scheduleHide();else if(state==Player.STATE_READY&&!drawerOpen)showControls(false);
@@ -253,16 +253,18 @@ public final class IptvActivity extends Activity {
     }
     private void trackMenu(int type){
         if(player==null)return;
-        Dialog d=new TrackSelectionDialogBuilder(this,type==C.TRACK_TYPE_AUDIO?"Аудиодорожка":"Субтитры",player.tracksPlayer(),type)
-            .setShowDisableOption(type==C.TRACK_TYPE_TEXT).build();
-        showDialog(d);
+        try{
+            Dialog d=new TrackSelectionDialogBuilder(this,type==C.TRACK_TYPE_AUDIO?"Аудиодорожка":"Субтитры",player.tracksPlayer(),type)
+                .setShowDisableOption(type==C.TRACK_TYPE_TEXT).build();
+            showDialog(d);
+        }catch(RuntimeException e){android.widget.Toast.makeText(this,"Дорожки пока недоступны",android.widget.Toast.LENGTH_SHORT).show();}
     }
     @Override public boolean dispatchKeyEvent(KeyEvent event){
         int k=event.getKeyCode();
         if(k==KeyEvent.KEYCODE_CHANNEL_UP||k==KeyEvent.KEYCODE_CHANNEL_DOWN){
             if(event.getAction()==KeyEvent.ACTION_DOWN&&event.getRepeatCount()==0)step(k==KeyEvent.KEYCODE_CHANNEL_UP);return true;
         }
-        if(!drawerOpen&&modal==null&&chrome.getVisibility()!=View.VISIBLE){
+        if(!drawerOpen&&modal==null&&(chrome.getVisibility()!=View.VISIBLE||surface.hasFocus())){
             if(k==KeyEvent.KEYCODE_DPAD_LEFT||k==KeyEvent.KEYCODE_DPAD_RIGHT||k==KeyEvent.KEYCODE_DPAD_UP||k==KeyEvent.KEYCODE_DPAD_DOWN||
                k==KeyEvent.KEYCODE_DPAD_CENTER||k==KeyEvent.KEYCODE_ENTER){
                 if(event.getAction()==KeyEvent.ACTION_DOWN&&event.getRepeatCount()==0){
@@ -271,12 +273,19 @@ public final class IptvActivity extends Activity {
                 }return true;
             }
         }
+        if(!drawerOpen&&modal==null&&(k==KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE||k==KeyEvent.KEYCODE_MEDIA_PLAY||k==KeyEvent.KEYCODE_MEDIA_PAUSE)){
+            if(event.getAction()==KeyEvent.ACTION_DOWN&&event.getRepeatCount()==0&&player!=null){
+                if(k==KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)player.togglePause();else player.setPlaying(k==KeyEvent.KEYCODE_MEDIA_PLAY);
+                showControls(false);
+            }return true;
+        }
         if(event.getAction()==KeyEvent.ACTION_DOWN&&chrome.getVisibility()==View.VISIBLE)scheduleHide();
         return super.dispatchKeyEvent(event);
     }
     private void finishViewing(){updateChannel();finish();}
     @Override public void onBackPressed(){
         if(drawerOpen){closeDrawer();return;}
+        if(guide.getVisibility()==View.VISIBLE){cancelGuide();scheduleHide();return;}
         if(chrome.getVisibility()==View.VISIBLE&&!failed){hideControls();return;}
         finishViewing();
     }

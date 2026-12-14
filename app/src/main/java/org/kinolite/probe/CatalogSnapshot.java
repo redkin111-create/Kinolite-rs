@@ -10,9 +10,12 @@ import java.util.List;
 
 /** Parse bounded snapshots. No playback addresses or account data accepted. */
 final class CatalogSnapshot {
-    static final class Item {
+    static final class Item implements ChannelNavigation.Row {
         final String id, title, group;
         final int season, number;
+        public String id(){return id;}
+        public String title(){return title;}
+        public String group(){return group;}
         Item(String id,String title,int season,int number,String group) {
             this.id=id; this.title=title; this.group=group; this.season=season; this.number=number;
         }

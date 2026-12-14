@@ -10,3 +10,5 @@ Scope: keep existing M3U/EPG storage, JNI and one Media3 player; no WebView, ext
 
 ## Implementation
 HomeActivity/TvUi/ChannelNavigation + IptvActivity/SinglePlayer changed, versionCode 11/versionName 0.7.3. Media3 1.5.1 remains. The settings use its native track selection dialog instead of a second player. Channel drawer receives the home filter, can expand to all channels; current channel ID is returned on finish. Source parser and persistence unchanged. Actual compilation, screen layout, remote focus and track behaviour remain unverified. No emulator.
+
+Host checks: ChannelNavigationTest 16/16 PASS via javac 17; expected blobs e312c708beecd43747aaadb1fb60381015400a1d and a72e9f87ec37f29d55c4a6ec20bd40e5f1c601f4. Android compile and physical focus/layout are still pending. No new Actions run.

@@ -47,12 +47,13 @@ jobs:
       - name: Host Java policy checks
         run: |
           mkdir -p /tmp/kinolite-checks
-          javac --release 17 -d /tmp/kinolite-checks app/src/main/java/org/kinolite/probe/{PlaybackOrder,ResumeHistory,PlaylistInput,XmltvWindow,TorrentReadWindow}.java tools/{PlaybackOrderTest,ResumeHistoryTest,PlaylistInputTest,XmltvWindowTest,TorrentReadWindowTest}.java
+          javac --release 17 -d /tmp/kinolite-checks app/src/main/java/org/kinolite/probe/{PlaybackOrder,ResumeHistory,PlaylistInput,XmltvWindow,TorrentReadWindow,ChannelNavigation}.java tools/{PlaybackOrderTest,ResumeHistoryTest,PlaylistInputTest,XmltvWindowTest,TorrentReadWindowTest,ChannelNavigationTest}.java
           java -cp /tmp/kinolite-checks org.kinolite.probe.PlaybackOrderTest
           java -cp /tmp/kinolite-checks org.kinolite.probe.ResumeHistoryTest
           java -cp /tmp/kinolite-checks org.kinolite.probe.PlaylistInputTest
           java -cp /tmp/kinolite-checks org.kinolite.probe.XmltvWindowTest
           java -cp /tmp/kinolite-checks org.kinolite.probe.TorrentReadWindowTest
+          java -cp /tmp/kinolite-checks org.kinolite.probe.ChannelNavigationTest
   torrent-spike:
     runs-on: ubuntu-latest
     timeout-minutes: 20
