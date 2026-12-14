@@ -1,6 +1,9 @@
 name: Build KinoLite APK
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - 'acceptance/0.8.0-dev-20261215'
 permissions:
   contents: read
 jobs:
