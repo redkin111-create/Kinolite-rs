@@ -1,5 +1,5 @@
 # Ручная приёмка 0.6.1
-Статус: NOT RUN, кроме host Java checks 29/29. Не выполнять Actions автоматически.
+Статус: PARTIAL. CI #8: host Rust 22/22, Java 29/29, ARM JNI и assembleDebug PASS; lint FAIL (1 error, 6 warnings), артефакт не опубликован. Исправлен opt-in диагностики; Android-only повтор требуется. Main только workflow_dispatch.
 ## Перед сборкой
 - Проверить head main, отсутствие секретов/проприетарных APK, только workflow_dispatch.
 - Один ручной workflow Build KinoLite APK: host Rust tests, host Java checks, NDK ARM32/ARM64, Android assembleDebug/lintDebug, проверка APK ELF и zipalign.

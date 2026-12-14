@@ -20,7 +20,7 @@ import androidx.media3.common.MimeTypes;
 import androidx.media3.ui.PlayerView;
 
 /** Public Media3 demonstration streams only. No account data or Kinopoisk endpoints. */
-@androidx.media3.common.util.UnstableApi
+@androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
 public final class MainActivity extends Activity {
     private static final String TAG = "KinoLiteProbe";
     private static final String CLEAR = "https://storage.googleapis.com/wvmedia/clear/h264/tears/tears.mpd";
