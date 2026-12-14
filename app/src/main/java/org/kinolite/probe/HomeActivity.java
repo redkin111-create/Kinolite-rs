@@ -84,8 +84,8 @@ public final class HomeActivity extends Activity {
         tabs.setOrientation(LinearLayout.HORIZONTAL);
         channels = tab("Телеканалы", NativeCore.CHANNELS);
         series = tab("Сериалы", NativeCore.SERIES);
-        series.setOnClickListener(v->startActivity(new Intent(this,CinemaActivity.class).putExtra("series",true)));
-        Button films=tab("Фильмы",NativeCore.SERIES);films.setOnClickListener(v->startActivity(new Intent(this,CinemaActivity.class).putExtra("series",false)));films.setId(View.generateViewId());
+        series.setOnClickListener(v->startActivity(new Intent(this,TrackerLibraryActivity.class).putExtra("series",true)));
+        Button films=tab("Фильмы",NativeCore.SERIES);films.setOnClickListener(v->startActivity(new Intent(this,TrackerLibraryActivity.class).putExtra("series",false)));films.setId(View.generateViewId());
         channels.setId(View.generateViewId());
         series.setId(View.generateViewId());
         channels.setNextFocusRightId(films.getId());films.setNextFocusLeftId(channels.getId());films.setNextFocusRightId(series.getId());series.setNextFocusLeftId(films.getId());

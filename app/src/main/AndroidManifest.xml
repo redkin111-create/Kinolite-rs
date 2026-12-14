@@ -9,6 +9,7 @@
         </activity>
         <activity android:name=".TorrentCatalogActivity" android:exported="false" android:screenOrientation="landscape"/>
         <activity android:name=".TorrentActivity" android:exported="false" android:screenOrientation="landscape"/>
+        <activity android:name=".TrackerLibraryActivity" android:exported="false" android:screenOrientation="landscape"/>
         <activity android:name=".CinemaActivity" android:exported="false" android:screenOrientation="landscape"/>
         <activity android:name=".CinemaPlayerActivity" android:exported="false" android:screenOrientation="landscape"/>
         <activity android:name=".IptvActivity" android:exported="false" android:screenOrientation="landscape"/>
