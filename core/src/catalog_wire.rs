@@ -39,6 +39,19 @@ pub fn response(p: &dyn Provider, kind: i32, arg: &str, cursor: &str) -> Value {
             },
             Err(e) => provider_error(e),
         },
+        3 if !arg.trim().is_empty() && arg.len()<=256 => {
+            let now=match cursor.parse::<i64>() { Ok(t) if t>=0 => t, _ => return error("invalid_request") };
+            match p.programmes(arg,now) {
+                Ok(items) => match crate::epg::now_next(items,now) {
+                    Ok(guide) => {
+                        let encode=|p:crate::epg::Programme| json!({"title":p.title,"start":p.start,"end":p.end});
+                        json!({"status":"ok","items":[],"current":guide.current.map(encode),"next":guide.next.map(encode)})
+                    },
+                    Err(_) => error("invalid_response"),
+                },
+                Err(e) => provider_error(e),
+            }
+        },
         _ => error("invalid_request"),
     }
 }
@@ -64,6 +77,11 @@ mod tests {
         assert_eq!(response(&Fixture,0,"","")["items"][0]["title"],"Канал");
         assert_eq!(response(&Fixture,1,"","")["next_cursor"],"next");
         assert_eq!(response(&Fixture,2,"s","")["items"][0]["id"],"a");
+    }
+    #[test] fn guide_request_is_explicit_and_unconfigured() {
+        assert_eq!(response(&Unconfigured,3,"c","123")["status"],"not_configured");
+        assert_eq!(response(&Fixture,3,"c","123")["status"],"unsupported");
+        assert_eq!(response(&Fixture,3,"c","oops")["status"],"invalid_request");
     }
     #[test] fn rejects_cursor_loop_and_invalid_request() {
         assert_eq!(response(&Fixture,1,"","next")["status"],"invalid_response");

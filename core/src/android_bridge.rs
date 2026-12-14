@@ -35,6 +35,6 @@ mod tests {
     }
     #[test] fn invalid_section_is_rejected() {
         assert_eq!(response(&Unconfigured,-1,"","")["status"],"invalid_request");
-        assert_eq!(response(&Unconfigured,3,"","")["status"],"invalid_request");
+        assert_eq!(response(&Unconfigured,4,"","")["status"],"invalid_request");
     }
 }

@@ -1,6 +1,7 @@
 //! Boundary for an authorized content provider. No private API or credentials.
 use crate::{Access,PlaybackGate,playback_gate};
 use crate::catalog::{Channel,Series,Episode,Selection};
+use crate::epg::Programme;
 
 #[derive(Debug,Clone,Copy,PartialEq,Eq)]
 pub enum ProviderError { NotConfigured, SignInRequired, AccessDenied, Network, Unsupported, InvalidResponse }
@@ -11,6 +12,8 @@ pub trait Provider {
     fn channels(&self) -> Result<Vec<Channel>,ProviderError>;
     fn series_page(&self, query: &str, cursor: Option<&str>) -> Result<SeriesPage,ProviderError>;
     fn episodes(&self, series_id:&str) -> Result<Vec<Episode>,ProviderError>;
+    /// Optional, bounded guide for one channel at a time.
+    fn programmes(&self, _channel_id:&str, _now:i64) -> Result<Vec<Programme>,ProviderError> { Err(ProviderError::Unsupported) }
     fn entitlement(&self, item:&Selection) -> Result<Access,ProviderError>;
 }
 
@@ -23,6 +26,7 @@ impl Provider for Unconfigured {
     fn channels(&self)->Result<Vec<Channel>,ProviderError>{Err(ProviderError::NotConfigured)}
     fn series_page(&self,_:&str,_:Option<&str>)->Result<SeriesPage,ProviderError>{Err(ProviderError::NotConfigured)}
     fn episodes(&self,_:&str)->Result<Vec<Episode>,ProviderError>{Err(ProviderError::NotConfigured)}
+    fn programmes(&self,_:&str,_:i64)->Result<Vec<Programme>,ProviderError>{Err(ProviderError::NotConfigured)}
     fn entitlement(&self,_:&Selection)->Result<Access,ProviderError>{Err(ProviderError::NotConfigured)}
 }
 

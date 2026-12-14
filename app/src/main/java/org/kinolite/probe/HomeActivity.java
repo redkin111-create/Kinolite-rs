@@ -33,6 +33,9 @@ public final class HomeActivity extends Activity {
     private Button series;
     private TextView heading;
     private TextView status;
+    private TextView guide;
+    private Future<?> guidePending;
+    private int guideGeneration;
     private ListView list;
     private EditText search;
     private Button more;
@@ -91,6 +94,9 @@ public final class HomeActivity extends Activity {
         status.setGravity(Gravity.CENTER);
         panel.addView(heading);
         panel.addView(status);
+        guide=label("",14,Color.LTGRAY);
+        guide.setVisibility(View.GONE);
+        panel.addView(guide);
         search=new EditText(this);
         search.setSingleLine(true); search.setHint("Поиск сериалов");
         search.setTextColor(Color.WHITE); search.setHintTextColor(Color.LTGRAY);
@@ -110,6 +116,7 @@ public final class HomeActivity extends Activity {
             if(section==NativeCore.SERIES && seriesId.isEmpty()) {
                 seriesId=item.id;  load(NativeCore.EPISODES,seriesId,"");
             } else {
+                if(section==NativeCore.CHANNELS) loadGuide(item.id);
                 status.setText("Воспроизведение пока недоступно: источник не подтвердил право доступа.");
             }
         });
@@ -141,6 +148,7 @@ public final class HomeActivity extends Activity {
     }
 
     private void load(int kind,String arg,String page) {
+        clearGuide();
         int request=++generation;
         if(pending!=null) pending.cancel(true);
         search.setVisibility(kind==NativeCore.SERIES?View.VISIBLE:View.GONE);
@@ -165,6 +173,25 @@ public final class HomeActivity extends Activity {
         });
     }
 
+    private void clearGuide() {
+        ++guideGeneration;
+        if(guidePending!=null) {guidePending.cancel(true); guidePending=null;}
+        guide.setText(""); guide.setVisibility(View.GONE);
+    }
+
+    private void loadGuide(String channelId) {
+        clearGuide();
+        final int request=guideGeneration;
+        guide.setVisibility(View.VISIBLE);
+        guide.setText("Загрузка программы передач…");
+        guidePending=worker.submit(()-> {
+            String result=GuideSnapshot.describe(NativeCore.catalog(3,channelId,Long.toString(System.currentTimeMillis()/1000)));
+            runOnUiThread(()->{
+                if(!isDestroyed()&&request==guideGeneration&&section==NativeCore.CHANNELS) guide.setText(result);
+            });
+        });
+    }
+
     private String message(CatalogSnapshot data) {
         switch(data.status) {
             case "ok": return data.items.isEmpty()?"Ничего не найдено.":"";
@@ -184,6 +211,7 @@ public final class HomeActivity extends Activity {
 
     @Override protected void onDestroy() {
         ++generation;
+        clearGuide();
         if(pending!=null) pending.cancel(true);
         worker.shutdownNow();
         super.onDestroy();

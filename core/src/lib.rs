@@ -1,6 +1,7 @@
 //! TV domain core and minimal JNI status bridge.
 pub mod catalog;
 pub mod provider;
+pub mod epg;
 mod android_bridge;
 mod catalog_wire;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
