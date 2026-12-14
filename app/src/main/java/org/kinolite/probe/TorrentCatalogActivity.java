@@ -27,6 +27,7 @@ public final class TorrentCatalogActivity extends Activity {
     private final ArrayList<ArchiveTorrentIndex.Entry> rows=new ArrayList<>();
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
+        String initial=getIntent().getStringExtra("query");if(initial!=null)query=initial.substring(0,Math.min(initial.length(),128));
         if(state!=null){query=state.getString("query","");russian=state.getBoolean("russian",true);page=state.getInt("page",1);}
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(12),dp(8),dp(12),dp(8));root.setBackgroundColor(TvUi.BG);
         LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);

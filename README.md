@@ -31,3 +31,7 @@ Torrent catalogue first provider: Internet Archive, explicitly open-license meta
 
 ## 0.7.4 acceptance checkpoint
 [CI run 49387057249](https://github.com/redkin111-create/Kinolite-rs/actions/runs/49387057249), acceptance SHA 5d31f993ad139d01c43d1b511d0e6b7865c99b19, differs from source SHA 92ee56efcf73bfb24724e1f582ed1c265e91055b only by the isolated workflow push trigger. Rust 34/34, Java 89/89, bundled sources 123/10/121 PASS. Both old spike and actual session actor host test PASS: 65,536 / 3,002,565 bytes (2.18%), matching bytes at start and offset 1,501,282, ACTOR_STOP_CLEANUP_PASS. Android job: in_progress, conclusion pending; no verified APK artifact at checkpoint. Physical Android/TV playback, live archive API, remote seed availability, memory/disk measurements NOT RUN. Magnet, rolling cache, movie-to-release matching, RuTracker/Rutor and full modern catalogue remain unimplemented. No emulators. Main workflow remains manual.
+
+
+## 0.8.0-dev candidate
+Automatic metadata catalog from Rutor and RuTracker, optional TMDB poster enrichment with user token, local favorites, playable open-license Archive film entries, 130 native IPTV candidates and 18 external web links. See docs/tracker-library-0.8.md and docs/design-0.8.md. Direct tracker playback, login, magnet and rolling cache are not complete. Physical playback and sources are unverified.

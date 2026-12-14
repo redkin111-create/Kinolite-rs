@@ -52,7 +52,7 @@ final class ArtworkLoader {
     private static void apply(ImageView view,Bitmap bitmap){view.setImageBitmap(bitmap);view.setVisibility(View.VISIBLE);}
     private static Bitmap fetch(String url)throws Exception{
         URI uri=PlaylistInput.sourceUri(url);
-        // Only the curated logo asset and Wikimedia thumbnails may invoke this loader.
+        // Callers supply curated logo/Commons or strictly validated TMDB poster URLs.
         for(int i=0;i<2;i++){
             HttpsURLConnection conn=(HttpsURLConnection)uri.toURL().openConnection();
             try{

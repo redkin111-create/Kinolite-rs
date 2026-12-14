@@ -70,6 +70,16 @@ public final class TorrentActivity extends Activity {
         root.addView(top,new FrameLayout.LayoutParams(-1,dp(48),Gravity.TOP));top.setVisibility(View.GONE);
         surface.setControllerVisibilityListener((PlayerView.ControllerVisibilityListener)v->{if(playing)top.setVisibility(v);});
         setContentView(root);pick.requestFocus();
+        if(state==null){String archiveId=getIntent().getStringExtra("archive_id"),archiveQuery=getIntent().getStringExtra("archive_query");
+            if(ArchiveTorrentIndex.idValid(archiveId))ui.post(()->confirmArchive(archiveId));
+            else if(archiveQuery!=null&&!archiveQuery.isEmpty())ui.post(()->startActivityForResult(new Intent(this,TorrentCatalogActivity.class).putExtra("query",archiveQuery.substring(0,Math.min(128,archiveQuery.length()))),PICK_ARCHIVE));
+        }
+    }
+    private void confirmArchive(String id){
+        if(!active||isFinishing()||session!=0||input!=null)return;
+        new AlertDialog.Builder(this).setTitle("Смотреть через торрент")
+            .setMessage("Лицензия будет повторно проверена. BitTorrent может передавать фрагменты другим участникам; они могут видеть ваш IP. До 2 ГиБ на раздачу.")
+            .setNegativeButton("Отмена",null).setPositiveButton("Смотреть",(d,w)->readDescriptor(()->ArchiveTorrentIndex.descriptor(id),"Проверка открытой лицензии и загрузка .torrent…")).show();
     }
     private int dp(int value){return TvUi.dp(this,value);}
     private void chooseDescriptor(){
@@ -128,6 +138,7 @@ public final class TorrentActivity extends Activity {
                     labels.add(name+"  •  "+String.format(Locale.ROOT,"%.1f МиБ",size/1048576.0));indices.add(index);
                 }
                 if(indices.isEmpty()){fail("Подходящие видеофайлы отсутствуют.");return;}
+                if(indices.size()==1){title.setText(labels.get(0));if(TorrentNative.select(session,indices.get(0))!=1)fail("Не удалось выбрать видео.");else{status.setText("Подключение к раздаче…");ui.postDelayed(poll,300);}return;}
                 choice=new AlertDialog.Builder(this).setTitle("Выберите видео")
                     .setItems(labels.toArray(new String[0]),(d,w)->{
                         choice=null;title.setText(labels.get(w));

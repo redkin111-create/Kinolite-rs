@@ -15,7 +15,7 @@ import android.widget.TextView;
 import java.util.List;
 
 final class TvUi {
-    static final int BG=0xff11171d, PANEL=0xff232c35, ACCENT=0xff42d3a0, MUTED=0xffb6c4cd;
+    static final int BG=0xff11171d, PANEL=0xff202a2d, SURFACE=0xff293a40, ACCENT=0xff42d3a0, MUTED=0xffb6c4cd;
     private TvUi(){}
     static int dp(Context c,int v){return Math.round(v*c.getResources().getDisplayMetrics().density);}
     static GradientDrawable shape(Context c,int color,int stroke){
