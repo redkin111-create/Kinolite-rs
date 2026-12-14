@@ -1,4 +1,6 @@
-//! Standalone capability gate; Android bridge is deliberately deferred.
+//! Standalone TV domain core; Android bridge is not connected yet.
+pub mod catalog;
+pub mod provider;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Access { Unknown, Denied, Granted }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
