@@ -1,5 +1,5 @@
 # Torrent VOD — план реализации KinoLite RS
-Дата: 2026-12-14. Статус PARTIAL / WRITTEN / SOURCE GAP. Контракт Rust и отдельный эксперимент read/seek написаны, не собраны; UI не написан; Java DataSource экспериментальный, без Rust backend.
+Дата: 2026-12-14. Статус PARTIAL / HOST PASS / SOURCE GAP. Контракт Rust и отдельный эксперимент read/seek прошли host tests; UI не написан; Java DataSource экспериментальный, без Rust backend.
 ## Цель
 Автономный бесплатный Android TV клиент с русским интерфейсом, IPTV, фильмами и сериалами, без подписок, внешнего ПК, VPS, Jellyfin и ретрансляции. Не возвращаться к закрытому API Кинопоиска. Только материалы, распространение которых через P2P разрешено. Полный современный бесплатный русскоязычный каталог пока не подтвержден.
 ## Разделение ответственности
@@ -44,3 +44,6 @@ T5 — одна согласованная сборка и комплексна�
 
 ## Проверочный контур
 Добавлен loopback-only seed и проверка байтов read/seek, до полной загрузки. CI отдельным job компилирует host spike. Android APK собирается независимо; торрент-каталог и нативный JNI Reader остаются незавершёнными. Результаты CI пока не получены.
+
+## Host acceptance PASS
+[CI #49373468358](https://github.com/redkin111-create/Kinolite-rs/actions/runs/49373468358): exact librqbit 9.1.0 компилируется на Linux x86_64; synthetic seed тест получил первый блок при 65 536/3 002 565 bytes (2,18%), seek и сверка байтов PASS. Rust 33/33, Java 73/73, Android APK/lint/ABI PASS. Тестируется только read/seek, не декодирование. В APK нет librqbit native backend; Android ARM cross-build самого движка, JNI Reader, cancellation и UI остаются. Не выдавать источник VOD за подключённый.

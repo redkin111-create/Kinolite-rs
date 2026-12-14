@@ -1,17 +1,17 @@
 # План KinoLite RS — независимый медиаклиент
 
-## Актуальный статус: 0.7.2 (ACCEPTANCE REQUESTED, результаты отдельно)
+## Актуальный статус: 0.7.2 (BUILD PASS / DEVICE NOT RUN / TORRENT HOST PASS)
 С 2026-12-14 по решению владельца интеграция Кинопоиска прекращена. Цель: лёгкий Android TV клиент для ТВ, фильмов и сериалов. Rust + Java/Media3; только источники, которые пользователь вправе использовать. Старый план сохранён в docs/archive/kinopoisk-plan.md как история, не очередь работ.
 
 | Этап | Статус | Критерий |
 |---|---|---|
 | Основа 0.6.1 | PARTIAL / BUILD PASS | CI #8–9, Rust 22/22, Java 29/29; запуск на телефоне подтверждён; TV не проверен |
-| 1 M3U IPTV | WRITTEN | Rust парсер, атомарная замена списка, JNI ABI6, выбор файла, запуск выбранного HTTPS-канала через SinglePlayer; новые тесты написаны, не выполнены |
-| 2 IPTV завершение | PARTIAL / WRITTEN | AES-GCM/Keystore + AtomicFile, restore, ручной HTTPS import/refresh/remove, prev/next и явный HLS режим написаны. PlaylistInput 13/13 host PASS; группы написаны; HTTP/LAN policy и физическая приёмка остаются; новых сборок нет |
-| 3 XMLTV | WRITTEN / PARTIAL | Локальный XMLTV через SAF, tvg-id, потоковый now/next по запросу, лимит 16 МиБ, без фоновой сети; XmltvWindow 14/14 host PASS; Android-парсер не проверен. URL/gzip и индекс остаются |
-| 4 Torrent VOD | PARTIAL / WRITTEN / SOURCE GAP | Автономный Rust torrent engine + индекс разрешенных раздач + русские метаданные; контракт Rust, отдельный read/seek spike и экспериментальный Java DataSource написаны; host range 17/17 PASS; seed, JNI и сборка остаются. [План](docs/torrent-vod-plan.md) |
+| 1 M3U IPTV | BUILD PASS / DEVICE NOT RUN | Rust парсер, атомарная замена списка, JNI ABI6, выбор файла, запуск выбранного HTTPS-канала через SinglePlayer; Rust тесты PASS; устройство не проверено |
+| 2 IPTV завершение | PARTIAL / BUILD PASS | AES-GCM/Keystore + AtomicFile, restore, ручной HTTPS import/refresh/remove, prev/next и явный HLS режим написаны. PlaylistInput 13/13 host PASS; группы написаны; HTTP/LAN policy и физическая приёмка остаются; Android build PASS; физическая приёмка остаётся |
+| 3 XMLTV | BUILD PASS / PARTIAL | Локальный XMLTV через SAF, tvg-id, потоковый now/next по запросу, лимит 16 МиБ, без фоновой сети; XmltvWindow 14/14 host PASS; Android-парсер не проверен. URL/gzip и индекс остаются |
+| 4 Torrent VOD | PARTIAL / HOST PASS / SOURCE GAP | Автономный Rust torrent engine + индекс разрешенных раздач + русские метаданные; контракт Rust, отдельный read/seek spike и экспериментальный Java DataSource написаны; host range 17/17 PASS; реальный host seed/read/seek PASS; Android JNI и каталог остаются. [План](docs/torrent-vod-plan.md) |
 | 5 UI | DESIGN | Нативный TV каталог с постерами, поиском, жанрами, подробностями, сезонами, вариантами просмотра, историей и избранным. [UX/план](docs/torrent-vod-plan.md) |
-| 6 Приёмка | REQUESTED | Одна общая сборка после завершения этапа, ARM32/ARM64, физический телефон/ТВ, D-pad, PSS, первый кадр, час просмотра, сохранение позиции |
+| 6 Приёмка | BUILD PASS / DEVICE NOT RUN | Одна общая сборка после завершения этапа, ARM32/ARM64, физический телефон/ТВ, D-pad, PSS, первый кадр, час просмотра, сохранение позиции |
 | Stremio / Jellyfin | DEFERRED | Не основной путь; не требуют реализации для текущей цели |
 | Zona | OUT OF SCOPE | Не подключать |
 
@@ -65,3 +65,9 @@
 ## Общая приёмка по согласованию владельца
 - Workflow: Android APK/lint/ABI alignment, Rust unit + host Java, отдельная сборка librqbit и loopback peer test на собственном 30-секундном видео. Seed test сравнивает байты до/после seek и требует незавершённую загрузку после первого чтения. Реальный тест ещё не прошёл; статус фиксировать по CI.
 - APK 0.7.2 всё ещё не включает librqbit/JNI и готовый кино-каталог, только IPTV/XMLTV + экспериментальные Java-классы. Не выдавать сборку за готовность Torrent VOD. В main workflow остаётся manual; запуск на отдельной acceptance-ветке с единственным push-trigger.
+
+## Приёмка 0.7.2 — CI #49373468358
+- [Run](https://github.com/redkin111-create/Kinolite-rs/actions/runs/49373468358) — все три задания SUCCESS. Тестируемый SHA 6a022d16ff96ca1dff077cd56e4c74ea151c5f84; по сравнению с main df06579532364ad191460d06b7d469d57dd48167 изменён только push-trigger в .github/workflows/build.yml (3 строки). Основная ветка сохраняет ручной workflow_dispatch.
+- Rust 33/33; host Java 73/73: PlaybackOrder 16, ResumeHistory 13, PlaylistInput 13, XmltvWindow 14, TorrentReadWindow 17. Gradle assembleDebug/lintDebug SUCCESS; обе ABI и 16KB segment alignment/zipalign PASS.
+- librqbit 9.1.0 host compile SUCCESS; локальный seed и synthetic CC0 fixture, размер 3 002 565 байт, первый блок 65 536 при progress=65 536 (2,18%), seek 1 501 282, read 6 046; FIXTURE_BYTES_PASS. Это реальная передача и сверка байтов до завершения загрузки, НЕ декодирование видео/Android playback.
+- [APK archive](https://github.com/redkin111-create/Kinolite-rs/actions/runs/49373468358/artifacts/16801331220), artifact 16801331220, 5 029 208 байт ZIP, digest sha256:3bd9fce0b55feac19b2cc9ef8126f2462535496a8595efec0533dfecccf55f7b, expires 2027-03-14. APK содержит IPTV/XMLTV, но не native torrent engine и не VOD-каталог. Не проверен на телефоне/TV, источники не встроены. Следом: реальное устройство (IPTV/EPG/D-pad), затем T1 Android librqbit/JNI и T2/T3. RuTracker/Rutor не подключены. Новых CI после этой приёмки не запускать без согласования.

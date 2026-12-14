@@ -8,3 +8,6 @@
 - XMLTV: SAF permission после перезапуска, локальный XML, точный tvg-id, корректный now/next, UTC/локальное время, отсутствие совпадения ID, DOCDECL/XXE отказ, XML >16 МиБ отказ, отмена при уходе и переключении, без фоновой загрузки. Группы и каналы без группы; CH+/CH- пока полный список.
 - После Jellyfin: вход на разрешённый сервер, фильмы/сериалы, Direct Play и transcode, история, отсутствие утечки токенов, разрыв соединения.
 - Ни эмуляторов, ни новых автоматических Actions.
+
+## 0.7.2 — build acceptance
+[CI](https://github.com/redkin111-create/Kinolite-rs/actions/runs/49373468358) — Android/Rust/host torrent SUCCESS; [ZIP APK](https://github.com/redkin111-create/Kinolite-rs/actions/runs/49373468358/artifacts/16801331220). Rust 33/33, Java 73/73. APK assembleDebug + lintDebug, ARMv7/ARM64 ELF and zipalign 16KB PASS. Host real P2P read and seek verified against synthetic source before complete download, 2.18%. No physical device testing, no native torrent backend or real VOD index in APK. Next device acceptance remains required.
