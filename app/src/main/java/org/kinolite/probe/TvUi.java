@@ -1,0 +1,65 @@
+package org.kinolite.probe;
+
+import android.content.Context;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.ArrayAdapter;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import java.util.List;
+
+final class TvUi {
+    static final int BG=0xff11171d, PANEL=0xff232c35, ACCENT=0xff42d3a0, MUTED=0xffb6c4cd;
+    private TvUi(){}
+    static int dp(Context c,int v){return Math.round(v*c.getResources().getDisplayMetrics().density);}
+    static GradientDrawable shape(Context c,int color,int stroke){
+        GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(c,8));
+        if(stroke!=Color.TRANSPARENT)d.setStroke(dp(c,2),stroke);return d;
+    }
+    static StateListDrawable focus(Context c){
+        StateListDrawable d=new StateListDrawable();
+        d.addState(new int[]{android.R.attr.state_focused},shape(c,0xff26483f,ACCENT));
+        d.addState(new int[]{android.R.attr.state_pressed},shape(c,0xff26483f,ACCENT));
+        d.addState(new int[]{android.R.attr.state_selected},shape(c,PANEL,ACCENT));
+        d.addState(new int[]{},shape(c,PANEL,Color.TRANSPARENT));return d;
+    }
+    static Button button(Context c,String title){
+        Button b=new Button(c);b.setText(title);b.setAllCaps(false);b.setTextColor(Color.WHITE);
+        b.setTextSize(15);b.setMinHeight(0);b.setMinimumHeight(0);b.setMinWidth(0);b.setMinimumWidth(0);
+        b.setPadding(dp(c,10),0,dp(c,10),0);b.setFocusable(true);b.setBackground(focus(c));return b;
+    }
+    static TextView label(Context c,String value,int size,int color){
+        TextView t=new TextView(c);t.setText(value);t.setTextSize(size);t.setTextColor(color);return t;
+    }
+    static ArrayAdapter<CatalogSnapshot.Item> channels(Context c,List<CatalogSnapshot.Item> rows){
+        return new ArrayAdapter<CatalogSnapshot.Item>(c,0,rows){
+            @Override public View getView(int pos,View recycled,ViewGroup parent){
+                LinearLayout row;TextView number,title,group;
+                if(recycled instanceof LinearLayout&&recycled.getTag() instanceof TextView[]){
+                    row=(LinearLayout)recycled;TextView[] refs=(TextView[])row.getTag();number=refs[0];title=refs[1];group=refs[2];
+                }else{
+                    row=new LinearLayout(c);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(c,10),dp(c,4),dp(c,10),dp(c,4));
+                    row.setMinimumHeight(dp(c,52));row.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+                    number=label(c,"",14,ACCENT);number.setGravity(Gravity.CENTER);
+                    number.setBackground(shape(c,0xff293a40,Color.TRANSPARENT));
+                    row.addView(number,new LinearLayout.LayoutParams(dp(c,42),dp(c,36)));
+                    LinearLayout stack=new LinearLayout(c);stack.setOrientation(LinearLayout.VERTICAL);stack.setPadding(dp(c,12),0,0,0);
+                    title=label(c,"",16,Color.WHITE);title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+                    title.setSingleLine(true);title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                    group=label(c,"",12,MUTED);group.setSingleLine(true);group.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                    stack.addView(title);stack.addView(group);row.addView(stack,new LinearLayout.LayoutParams(0,-2,1));
+                    row.setTag(new TextView[]{number,title,group});
+                }
+                CatalogSnapshot.Item item=getItem(pos);number.setText(Integer.toString(pos+1));title.setText(item.title);
+                group.setText(item.group.isEmpty()?"Телеканал":item.group);
+                return row;
+            }
+        };
+    }
+}

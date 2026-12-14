@@ -18,6 +18,7 @@ final class SinglePlayer implements Player.Listener {
     interface Events {
         void status(String message);
         void ended();
+        default void state(int state,boolean playing) {}
     }
     private final ExoPlayer player;
     private final PlayerView view;
@@ -35,7 +36,7 @@ final class SinglePlayer implements Player.Listener {
         player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
             .setMaxVideoSize(1280,720)
             .setPreferredAudioLanguage("ru")
-            .setPreferredTextLanguage("ru").build());
+            .setPreferredTextLanguage("ru").setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT,true).build());
         try {
             player.addListener(this); view.setPlayer(player);
         } catch(RuntimeException error) {
@@ -53,6 +54,11 @@ final class SinglePlayer implements Player.Listener {
         player.prepare(); player.play();
         events.status("Подключение");
     }
+    boolean isPlaying() {return active&&!closed&&player.isPlaying();}
+    void togglePause(){if(!active||closed)return;if(player.getPlayWhenReady())player.pause();else player.play();}
+    void setQuality(int width,int height){if(!closed)player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon().setMaxVideoSize(width,height).build());}
+    Player tracksPlayer(){return player;}
+    @Override public void onIsPlayingChanged(boolean playing){if(active&&!closed)events.state(player.getPlaybackState(),playing);}
     boolean hasRenderedFrame() { return active && !closed && firstFrame; }
     boolean isLive() { return active && !closed && player.isCurrentMediaItemLive(); }
     long position() {
@@ -66,6 +72,7 @@ final class SinglePlayer implements Player.Listener {
         }
     }
     @Override public void onPlaybackStateChanged(int state) {
+        if(active&&!closed)events.state(state,player.isPlaying());
         if(active&&!closed&&state==Player.STATE_ENDED&&player.getPlaybackState()==Player.STATE_ENDED) {
             cancelRetry(); events.ended();
         }

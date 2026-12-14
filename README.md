@@ -19,3 +19,6 @@ cd ..
 gradle :app:assembleDebug :app:lintDebug
 ```
 GitHub Actions — только ручной workflow_dispatch. Эмуляторы не используются.
+
+## Следующий этап: 0.7.3 TV UI
+[План](docs/tv-ui-plan.md). Компактный каталог и новый полноэкранный IPTV player; код в работе, APK 0.7.2 остаётся последней подтверждённой сборкой до новой приёмки.
