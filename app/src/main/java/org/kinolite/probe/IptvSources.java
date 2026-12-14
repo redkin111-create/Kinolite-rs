@@ -19,10 +19,13 @@ final class IptvSources {
         if(restored) return restoreStatus;
         try {
             PlaylistStore.Source source=new PlaylistStore(context).load();
-            restoreStatus=source==null?"not_configured":NativeCore.importPlaylist(source.bytes);
+            restoreStatus=NativeCore.importPlaylist(source==null?builtIn(context):source.bytes);
         } catch(IOException|GeneralSecurityException|RuntimeException e) { restoreStatus="storage_error"; }
         if(Thread.currentThread().isInterrupted()) return "cancelled";
         restored=true; return restoreStatus;
+    }
+    private static byte[] builtIn(Context context)throws IOException {
+        try(InputStream in=context.getAssets().open("KinoLite_RU_123.m3u")){return PlaylistInput.read(in,PlaylistInput.MAX_BYTES,0);}
     }
     static synchronized String importFile(Context context,Uri uri) {
         try(InputStream in=context.getContentResolver().openInputStream(uri)) {
@@ -44,10 +47,16 @@ final class IptvSources {
         } catch(IOException|GeneralSecurityException|RuntimeException e) { return "storage_error"; }
     }
     static synchronized String clear(Context context) {
-        try { new PlaylistStore(context).clear(); }
-        catch(IOException|GeneralSecurityException|RuntimeException e) { return "storage_error"; }
-        if(!NativeCore.clearPlaylist()) { restored=false; return "native_error"; }
-        restored=true; restoreStatus="not_configured"; return "ok";
+        try {
+            byte[] defaults=builtIn(context);
+            String valid=NativeCore.validatePlaylist(defaults);
+            if(!"ok".equals(valid))return valid;
+            if(Thread.currentThread().isInterrupted())return "cancelled";
+            new PlaylistStore(context).clear();
+            restoreStatus=NativeCore.importPlaylist(defaults);
+            restored="ok".equals(restoreStatus);
+            return restoreStatus;
+        }catch(IOException|GeneralSecurityException|RuntimeException e){return "storage_error";}
     }
     private static String install(Context context,String remote,byte[] bytes) {
         String valid=NativeCore.validatePlaylist(bytes);

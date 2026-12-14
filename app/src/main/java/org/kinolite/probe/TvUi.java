@@ -40,24 +40,33 @@ final class TvUi {
     static ArrayAdapter<CatalogSnapshot.Item> channels(Context c,List<CatalogSnapshot.Item> rows){
         return new ArrayAdapter<CatalogSnapshot.Item>(c,0,rows){
             @Override public View getView(int pos,View recycled,ViewGroup parent){
-                LinearLayout row;TextView number,title,group;
-                if(recycled instanceof LinearLayout&&recycled.getTag() instanceof TextView[]){
-                    row=(LinearLayout)recycled;TextView[] refs=(TextView[])row.getTag();number=refs[0];title=refs[1];group=refs[2];
+                LinearLayout row;TextView number,title,group;android.widget.ImageView logo;
+                if(recycled instanceof LinearLayout&&recycled.getTag() instanceof View[]){
+                    row=(LinearLayout)recycled;View[] refs=(View[])row.getTag();number=(TextView)refs[0];title=(TextView)refs[1];group=(TextView)refs[2];logo=(android.widget.ImageView)refs[3];
                 }else{
                     row=new LinearLayout(c);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(c,10),dp(c,4),dp(c,10),dp(c,4));
                     row.setMinimumHeight(dp(c,52));row.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
                     number=label(c,"",14,ACCENT);number.setGravity(Gravity.CENTER);
                     number.setBackground(shape(c,0xff293a40,Color.TRANSPARENT));
-                    row.addView(number,new LinearLayout.LayoutParams(dp(c,42),dp(c,36)));
+                    row.addView(number,new LinearLayout.LayoutParams(dp(c,32),dp(c,36)));
+                    android.widget.FrameLayout art=new android.widget.FrameLayout(c);
+                    art.setBackground(shape(c,0xff293a40,Color.TRANSPARENT));
+                    TextView fallback=label(c,"ТВ",12,MUTED);fallback.setGravity(Gravity.CENTER);
+                    art.addView(fallback,new android.widget.FrameLayout.LayoutParams(-1,-1));
+                    logo=new android.widget.ImageView(c);logo.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+                    logo.setPadding(dp(c,3),dp(c,3),dp(c,3),dp(c,3));logo.setBackground(shape(c,0xffe6edf0,Color.TRANSPARENT));
+                    art.addView(logo,new android.widget.FrameLayout.LayoutParams(-1,-1));
+                    LinearLayout.LayoutParams artParams=new LinearLayout.LayoutParams(dp(c,56),dp(c,38));artParams.setMargins(dp(c,6),0,0,0);row.addView(art,artParams);
                     LinearLayout stack=new LinearLayout(c);stack.setOrientation(LinearLayout.VERTICAL);stack.setPadding(dp(c,12),0,0,0);
                     title=label(c,"",16,Color.WHITE);title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
                     title.setSingleLine(true);title.setEllipsize(android.text.TextUtils.TruncateAt.END);
                     group=label(c,"",12,MUTED);group.setSingleLine(true);group.setEllipsize(android.text.TextUtils.TruncateAt.END);
                     stack.addView(title);stack.addView(group);row.addView(stack,new LinearLayout.LayoutParams(0,-2,1));
-                    row.setTag(new TextView[]{number,title,group});
+                    row.setTag(new View[]{number,title,group,logo});
                 }
                 CatalogSnapshot.Item item=getItem(pos);number.setText(Integer.toString(pos+1));title.setText(item.title);
                 group.setText(item.group.isEmpty()?"Телеканал":item.group);
+                ChannelLogos.bind(c,logo,item.id);
                 return row;
             }
         };

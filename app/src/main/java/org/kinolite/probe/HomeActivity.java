@@ -268,15 +268,15 @@ public final class HomeActivity extends Activity {
     private void sourceMenu() {
         if(importing) return;
         new android.app.AlertDialog.Builder(this).setTitle("Источник IPTV")
-            .setItems(new String[]{"Импорт файла M3U","Добавить HTTPS-ссылку","Обновить по ссылке","Удалить источник","Выбрать XMLTV-файл","Удалить XMLTV"},
+            .setItems(new String[]{"Импорт файла M3U","Добавить HTTPS-ссылку","Обновить по ссылке","Вернуть встроенные 123 канала","Выбрать XMLTV-файл","Удалить XMLTV"},
                 (dialog,which)->{
                     if(which==0) pickM3u();
                     else if(which==1) pickUrl();
                     else if(which==2) runSource(()->IptvSources.refresh(getApplicationContext()));
                     else if(which==4) pickXmltv();
                     else if(which==5) runSource(()->XmltvSource.clear(getApplicationContext()));
-                    else new android.app.AlertDialog.Builder(this).setTitle("Удалить сохранённый источник?")
-                        .setNegativeButton("Отмена",null).setPositiveButton("Удалить",
+                    else new android.app.AlertDialog.Builder(this).setTitle("Заменить свой плейлист встроенным?")
+                        .setNegativeButton("Отмена",null).setPositiveButton("Восстановить",
                             (d,w)->runSource(()->IptvSources.clear(getApplicationContext()))).show();
                 }).show();
     }
@@ -344,7 +344,7 @@ public final class HomeActivity extends Activity {
             case "storage_error": return "Ошибка защищённого хранения. Проверьте источник.";
             case "invalid_url": return "Нужна корректная HTTPS-ссылка.";
             case "network": return "Не удалось загрузить список. Редиректы не поддерживаются.";
-            case "no_remote_source": return "Источник — файл. Импортируйте новую версию вручную.";
+            case "no_remote_source": return "Встроенный или локальный список. Для обновления можно импортировать новый файл.";
             case "cancelled": return "Операция отменена.";
             case "native_error": return "Ядро Rust недоступно.";
             default: return "Некорректный M3U. Предыдущий список сохранён.";
