@@ -5,6 +5,8 @@ import android.app.AlertDialog;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.AtomicFile;
 import android.view.WindowManager;
 import android.widget.*;
@@ -45,7 +47,9 @@ public final class IptvActivity extends Activity {
     private PlayerView surface;
     private SinglePlayer player;
     private volatile boolean destroyed;
-    private boolean busy;
+    private boolean busy,guideLoading,resumed;
+    private final Handler guideHandler=new Handler(Looper.getMainLooper());
+    private final Runnable guideRefresh=this::refreshGuide;
     private int selected=-1;
 
     @Override public void onCreate(Bundle state) {
@@ -140,9 +144,19 @@ public final class IptvActivity extends Activity {
         for(Channel c:list.rows)if(!c.guideId.isEmpty())ids.add(c.guideId);
         return ids;
     }
+    private void refreshGuide(){
+        if(!resumed||destroyed)return;
+        if(!busy)showGuide();else scheduleGuideRefresh();
+    }
+    private void scheduleGuideRefresh(){
+        guideHandler.removeCallbacks(guideRefresh);
+        if(resumed&&!destroyed&&selected>=0&&guide.count()>0)guideHandler.postDelayed(guideRefresh,30000);
+    }
     private void showGuide(){
+        if(guideLoading){scheduleGuideRefresh();return;}
         if(selected>=0&&selected<playlist.rows.size())guideText.setText(guide.describe(playlist.rows.get(selected).guideId,now(),ZoneId.systemDefault()));
         else guideText.setText(guide.count()==0?"Телепрограмма не подключена":"Телепрограмма загружена");
+        scheduleGuideRefresh();
     }
     private void setBusy(boolean value){busy=value;importButton.setEnabled(!value);guideButton.setEnabled(!value);}
     private byte[] readStored(AtomicFile file,int limit)throws IOException {
@@ -190,7 +204,7 @@ public final class IptvActivity extends Activity {
         if(busy||destroyed)return;
         final Set<String> ids=guideIds(playlist);
         if(ids.isEmpty()){status.setText("В M3U нет tvg-id.");return;}
-        setBusy(true);guideText.setText("Загрузка программы передач…");
+        guideLoading=true;setBusy(true);guideText.setText("Загрузка программы передач…");
         worker.execute(()->{
             XmlGuide loaded=null;
             try{
@@ -203,9 +217,9 @@ public final class IptvActivity extends Activity {
             final XmlGuide result=loaded;
             runOnUiThread(()->{
                 if(destroyed)return;
-                setBusy(false);
+                guideLoading=false;setBusy(false);
                 if(result!=null){guide=result;showGuide();}
-                else guideText.setText("XMLTV не обновлён. Старые данные сохранены.");
+                else{showGuide();status.setText("XMLTV не обновлён. Старые данные сохранены.");}
             });
         });
     }
@@ -235,7 +249,7 @@ public final class IptvActivity extends Activity {
         });
     }
     private void play(int index){
-        if(busy||destroyed||index<0||index>=playlist.rows.size())return;
+        if((busy&&!guideLoading)||destroyed||index<0||index>=playlist.rows.size())return;
         Channel channel=playlist.rows.get(index);
         selected=index;list.setItemChecked(index,true);showGuide();
         try{
@@ -254,6 +268,7 @@ public final class IptvActivity extends Activity {
         try{if(player!=null){SinglePlayer old=player;player=null;old.close();}}
         finally{getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);}
     }
-    @Override protected void onPause(){release();super.onPause();}
-    @Override protected void onDestroy(){destroyed=true;worker.shutdownNow();release();super.onDestroy();}
+    @Override protected void onResume(){super.onResume();resumed=true;if(!busy)showGuide();else scheduleGuideRefresh();}
+    @Override protected void onPause(){resumed=false;guideHandler.removeCallbacks(guideRefresh);release();super.onPause();}
+    @Override protected void onDestroy(){destroyed=true;guideHandler.removeCallbacks(guideRefresh);worker.shutdownNow();release();super.onDestroy();}
 }
