@@ -1,0 +1,191 @@
+package org.kinolite.probe;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.Gravity;
+import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.WindowManager;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import androidx.media3.ui.PlayerView;
+import java.io.File;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/** Explicit foreground-only torrent playback; never starts a download on launch. */
+@androidx.annotation.OptIn(markerClass=androidx.media3.common.util.UnstableApi.class)
+public final class TorrentActivity extends Activity {
+    private static final int PICK=720,MAX_META=1024*1024;
+    private static final long MAX_SIZE=2L*1024*1024*1024;
+    private final Handler ui=new Handler(Looper.getMainLooper());
+    private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private Future<?> input;
+    private long session;
+    private int generation;
+    private boolean active,choosing,playing;
+    private SinglePlayer player;
+    private PlayerView surface;
+    private LinearLayout panel,top;
+    private TextView status,title;
+    private Button pick;
+    private AlertDialog choice;
+    private final Runnable poll=new Runnable(){public void run(){pollStatus();}};
+    @Override public void onCreate(Bundle state){
+        super.onCreate(state);getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        FrameLayout root=new FrameLayout(this);root.setBackgroundColor(Color.BLACK);
+        surface=new PlayerView(this);surface.setUseController(true);surface.setControllerShowTimeoutMs(4000);
+        surface.setFocusable(true);surface.setFocusableInTouchMode(true);surface.setVisibility(View.GONE);
+        root.addView(surface,new FrameLayout.LayoutParams(-1,-1));
+        panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setGravity(Gravity.CENTER);
+        panel.setPadding(dp(20),dp(12),dp(20),dp(12));panel.setBackgroundColor(TvUi.BG);
+        TextView heading=TvUi.label(this,"Торрент-воспроизведение",22,TvUi.ACCENT);heading.setGravity(Gravity.CENTER);panel.addView(heading);
+        status=TvUi.label(this,"Выберите .torrent с видео, которое вы вправе распространять.\nДо 2 ГиБ на раздачу. BitTorrent может отдавать фрагменты другим участникам.",15,Color.WHITE);
+        status.setGravity(Gravity.CENTER);status.setPadding(0,dp(10),0,dp(10));panel.addView(status,new LinearLayout.LayoutParams(-1,-2));
+        pick=TvUi.button(this,"Открыть .torrent");pick.setOnClickListener(v->chooseDescriptor());panel.addView(pick,new LinearLayout.LayoutParams(dp(220),dp(48)));
+        Button back=TvUi.button(this,"Назад");back.setOnClickListener(v->finish());panel.addView(back,new LinearLayout.LayoutParams(dp(220),dp(44)));
+        root.addView(panel,new FrameLayout.LayoutParams(-1,-1));SafeInsets.apply(panel);
+        top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);top.setBackgroundColor(0xe611171d);top.setPadding(dp(10),0,dp(10),0);
+        title=TvUi.label(this,"Торрент",16,Color.WHITE);title.setSingleLine(true);title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        top.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        Button close=TvUi.button(this,"Остановить");close.setOnClickListener(v->finish());top.addView(close,new LinearLayout.LayoutParams(dp(124),dp(42)));
+        root.addView(top,new FrameLayout.LayoutParams(-1,dp(48),Gravity.TOP));top.setVisibility(View.GONE);
+        surface.setControllerVisibilityListener((PlayerView.ControllerVisibilityListener)v->{if(playing)top.setVisibility(v);});
+        setContentView(root);pick.requestFocus();
+    }
+    private int dp(int value){return TvUi.dp(this,value);}
+    private void chooseDescriptor(){
+        if(session!=0||input!=null)return;
+        new AlertDialog.Builder(this).setTitle("Потоковый просмотр")
+            .setMessage("Видео загружается по частям. Участники раздачи могут видеть ваш IP, а приложение может отправлять им фрагменты. Используйте только разрешённые раздачи. После остановки временные файлы удаляются; после аварии очистка выполняется при следующем запуске торрент-сеанса.")
+            .setNegativeButton("Отмена",null).setPositiveButton("Выбрать файл",(d,w)->{
+                Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);
+                try{startActivityForResult(intent,PICK);}
+                catch(android.content.ActivityNotFoundException e){status.setText("На устройстве нет системного выбора файлов.");}
+            }).show();
+    }
+    @Override protected void onActivityResult(int request,int result,Intent data){
+        super.onActivityResult(request,result,data);
+        if(request!=PICK||result!=RESULT_OK||data==null||data.getData()==null||session!=0)return;
+        Uri uri=data.getData();if(!"content".equals(uri.getScheme()))return;
+        int token=++generation;pick.setEnabled(false);status.setText("Чтение файла…");
+        input=worker.submit(()->{
+            byte[] bytes=null;
+            try(InputStream in=getContentResolver().openInputStream(uri)){bytes=PlaylistInput.read(in,MAX_META,0);}
+            catch(Exception ignored){}
+            byte[] descriptor=bytes;
+            runOnUiThread(()->{
+                if(token!=generation||isDestroyed()||isFinishing())return;
+                input=null;
+                if(descriptor==null||descriptor.length==0){fail("Не удалось прочитать .torrent. Максимум 1 МиБ.");return;}
+                try{session=TorrentNative.begin(descriptor,new File(getCacheDir(),"torrent-v1").getAbsolutePath());}
+                catch(LinkageError|RuntimeException e){session=0;}
+                if(session<=0){fail("Движок недоступен или предыдущая сессия ещё очищается.");return;}
+                choosing=false;status.setText("Проверка раздачи…");ui.post(poll);
+            });
+        });
+    }
+    private void pollStatus(){
+        if(session<=0||isFinishing()||isDestroyed())return;
+        try{
+            String raw=TorrentNative.status(session);
+            if(raw==null||raw.length()>256*1024){fail("Сессия недоступна.");return;}
+            JSONObject data=new JSONObject(raw);String state=data.optString("state");
+            if("choose".equals(state)&&!choosing){
+                choosing=true;JSONArray files=data.getJSONArray("files");
+                if(files.length()==0||files.length()>128){fail("Видеофайлы не найдены.");return;}
+                ArrayList<String> labels=new ArrayList<>();ArrayList<Integer> indices=new ArrayList<>();
+                for(int i=0;i<files.length();i++){
+                    JSONObject file=files.getJSONObject(i);
+                    long size=file.getLong("size");int index=file.getInt("index");
+                    String name=file.getString("name");
+                    if(index<0||size<=1||size>MAX_SIZE||name.length()>1024)continue;
+                    labels.add(name+"  •  "+String.format(Locale.ROOT,"%.1f МиБ",size/1048576.0));indices.add(index);
+                }
+                if(indices.isEmpty()){fail("Подходящие видеофайлы отсутствуют.");return;}
+                choice=new AlertDialog.Builder(this).setTitle("Выберите видео")
+                    .setItems(labels.toArray(new String[0]),(d,w)->{
+                        choice=null;title.setText(labels.get(w));
+                        if(TorrentNative.select(session,indices.get(w))!=1)fail("Не удалось выбрать видео.");
+                        else status.setText("Подключение к раздаче…");
+                    }).setNegativeButton("Отмена",(d,w)->fail("Просмотр отменён.")).create();
+                choice.setOnCancelListener(d->fail("Просмотр отменён."));choice.show();
+            }else if("ready".equals(state)&&!playing){
+                long size=data.getLong("size");if(size<=0||size>MAX_SIZE){fail("Недопустимый размер видео.");return;}
+                startPlayer(size);return;
+            }else if("error".equals(state)||"stopped".equals(state)){
+                String message;
+                switch(data.optString("code")){
+                    case "too_large":message="Раздача превышает 2 ГиБ.";break;
+                    case "disk":message="Недостаточно свободного места для видео.";break;
+                    case "no_video":message="В раздаче нет поддерживаемого видео.";break;
+                    case "invalid_layout":message="Небезопасная структура файлов.";break;
+                    case "timeout":message="Тайм-аут подготовки раздачи.";break;
+                    default:message="Не удалось открыть торрент или сеанс остановлен.";
+                }
+                fail(message);return;
+            }
+            ui.postDelayed(poll,300);
+        }catch(Exception|LinkageError e){fail("Ошибка торрент-движка.");}
+    }
+    private void immersive(){
+        if(Build.VERSION.SDK_INT>=30){
+            getWindow().setDecorFitsSystemWindows(false);
+            WindowInsetsController c=getWindow().getInsetsController();
+            if(c!=null){c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);c.hide(WindowInsets.Type.systemBars());}
+        }else getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+    }
+    private void startPlayer(long size){
+        playing=true;panel.setVisibility(View.GONE);surface.setVisibility(View.VISIBLE);top.setVisibility(View.VISIBLE);immersive();surface.requestFocus();
+        try{
+            player=new SinglePlayer(this,surface,new SinglePlayer.Events(){
+                public void status(String msg){
+                    if(msg.startsWith("Ошибка"))ui.post(()->{if(playing)fail("Не удалось воспроизвести видео. Проверьте раздающих и формат файла.");});
+                    else if(msg.startsWith("Первый кадр"))top.setVisibility(View.GONE);
+                }
+                public void ended(){ui.post(()->fail("Просмотр завершён. Сеанс остановлен."));}
+            });
+            player.openTorrent(TorrentDataSource.source(Uri.parse("kinolite-torrent://session/"+session),TorrentNative.reader(session,size)),0);
+        }catch(RuntimeException e){fail("Не удалось запустить плеер.");}
+    }
+    private void stop(){
+        ui.removeCallbacks(poll);++generation;
+        if(input!=null){input.cancel(true);input=null;}
+        if(choice!=null){AlertDialog old=choice;choice=null;old.dismiss();}
+        long id=session;session=0;
+        // Signal cancellation BEFORE releasing Media3 loaders, never wait on a worker on the UI thread.
+        if(id>0)try{TorrentNative.stop(id);}catch(LinkageError ignored){}
+        playing=false;choosing=false;
+        if(player!=null){SinglePlayer old=player;player=null;old.close();}
+    }
+    private void fail(String msg){
+        stop();surface.setVisibility(View.GONE);top.setVisibility(View.GONE);panel.setVisibility(View.VISIBLE);
+        if(Build.VERSION.SDK_INT>=30){
+            getWindow().setDecorFitsSystemWindows(true);WindowInsetsController c=getWindow().getInsetsController();if(c!=null)c.show(WindowInsets.Type.systemBars());
+        }else getWindow().getDecorView().setSystemUiVisibility(0);
+        status.setText(msg);pick.setEnabled(true);pick.requestFocus();
+    }
+    @Override public void onWindowFocusChanged(boolean focus){super.onWindowFocusChanged(focus);if(focus&&playing)immersive();}
+    @Override protected void onResume(){super.onResume();active=true;}
+    @Override protected void onPause(){
+        active=false;
+        try{if(session!=0||playing||input!=null)fail("Сеанс остановлен. Выберите торрент повторно.");}finally{super.onPause();}
+    }
+    @Override protected void onDestroy(){stop();worker.shutdownNow();ui.removeCallbacksAndMessages(null);super.onDestroy();}
+}

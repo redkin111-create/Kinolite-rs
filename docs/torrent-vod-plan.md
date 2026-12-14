@@ -55,3 +55,5 @@ Caminandes episode 1 also added: https://commons.wikimedia.org/wiki/File:Caminan
 
 ## Android implementation in progress
 Native session actor in core/src/torrent_android.rs (ABI7). Rust code written, no cross-build evidence yet. Foreground-only .torrent selection and bounded positional reading, no HTTP server. Conservative 2 GiB whole-torrent cap, not rolling cache. No public index or magnet resolution yet.
+
+0.7.4 UI integration written: TorrentActivity, TorrentNative, SinglePlayer.openTorrent, existing range adapter, foreground-only local descriptor selection. On pause signal native stop before releasing player. No embedded tracker index; no modern Russian catalogue confirmed. Build and device acceptance pending.

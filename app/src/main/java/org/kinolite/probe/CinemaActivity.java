@@ -48,6 +48,7 @@ public final class CinemaActivity extends Activity {
         search.setOnEditorActionListener((v,a,e)->{if(a!=EditorInfo.IME_ACTION_SEARCH)return false;searchNow();return true;});
         header.addView(search,new LinearLayout.LayoutParams(0,dp(42),2));
         Button find=TvUi.button(this,"Найти");find.setOnClickListener(v->searchNow());header.addView(find,new LinearLayout.LayoutParams(dp(72),dp(40)));
+        Button torrent=TvUi.button(this,"Торрент");torrent.setOnClickListener(v->startActivity(new Intent(this,TorrentActivity.class)));header.addView(torrent,new LinearLayout.LayoutParams(dp(90),dp(40)));
         root.addView(header,new LinearLayout.LayoutParams(-1,dp(46)));
         status=TvUi.label(this,"",13,TvUi.MUTED);status.setPadding(0,dp(4),0,dp(4));root.addView(status);
         grid=new GridView(this);grid.setNumColumns(GridView.AUTO_FIT);grid.setColumnWidth(dp(146));grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);

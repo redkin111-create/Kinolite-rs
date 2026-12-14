@@ -8,7 +8,7 @@ import androidx.media3.datasource.DataSpec;
 import androidx.media3.exoplayer.source.ProgressiveMediaSource;
 import java.io.IOException;
 
-/** Experimental Media3 adapter. Not wired to playback until the Rust Reader is verified.
+/** Direct Media3 adapter for a foreground torrent session.
  * A factory is bound to one authorized active session and opaque URI, never an HTTP endpoint.
  * The owner must cancel the backend and stop the torrent after the player releases its loaders. */
 @androidx.media3.common.util.UnstableApi

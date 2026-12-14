@@ -120,6 +120,7 @@ async fn serve(c:&Control,rx:&mut async_mpsc::Receiver<Command>,meta:Vec<u8>,ses
                     if got==0{bail!("unexpected eof")}
                     buf.truncate(got);Ok::<Vec<u8>,anyhow::Error>(buf)
                 }.await;
+                if result.is_err(){position=u64::MAX;}
                 let _=reply.send(result.ok());
             },
             None=>break,

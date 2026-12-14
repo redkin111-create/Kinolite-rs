@@ -93,3 +93,5 @@
 
 ## Android Torrent VOD — 0.7.4 first pass
 - Add librqbit 9.1.0, Tokio and Android JNI session actor. Single active foreground session, bounded .torrent metadata, file selection, range read/seek, cancellation, private temp cache, 2 GiB total payload limit + 256 MiB free margin, peer limit 12, no DHT/listener/local discovery/persistence. Tracker-based .torrent only, no magnet yet. Native source written, not Android-compiled. Source authorization remains user's responsibility; no tracker catalogue integrated.
+
+- 0.7.4 Android UI: кнопка «Торрент» в Фильмах/Сериалах, SAF .torrent, явное P2P-согласие, выбор видеофайла, SinglePlayer/Media3 ProgressiveMediaSource с прямым JNI Reader, без локального HTTP. Stop до release Media3, отмена при уходе из Activity, кеш в private cache/torrent-v1. ABI7/versionCode12. Магниты, публичный индекс, rolling cache и физическая приемка остаются. Компиляция Android не подтверждена.
