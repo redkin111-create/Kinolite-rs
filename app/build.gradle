@@ -2,9 +2,10 @@ plugins { id 'com.android.application' }
 android {
     namespace 'org.kinolite.probe'
     compileSdk 35
-    defaultConfig { applicationId 'org.kinolite.probe'; minSdk 28; targetSdk 35; versionCode 1; versionName '0.1.0' }
+    defaultConfig { applicationId 'org.kinolite.probe'; minSdk 28; targetSdk 35; versionCode 2; versionName '0.2.0'; ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' } }
+    ndkVersion '27.2.12479018'
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
-    buildTypes { release { minifyEnabled true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt') } }
+    buildTypes { release { minifyEnabled true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro' } }
 }
 dependencies {
     implementation 'androidx.media3:media3-exoplayer:1.5.1'
@@ -12,3 +13,15 @@ dependencies {
     implementation 'androidx.media3:media3-exoplayer-hls:1.5.1'
     implementation 'androidx.media3:media3-ui:1.5.1'
 }
+
+tasks.register('verifyRustLibraries') {
+    doLast {
+        ['armeabi-v7a', 'arm64-v8a'].each { abi ->
+            def lib = file("src/main/jniLibs/" + abi + "/libkinolite_core.so")
+            if (!lib.isFile() || lib.length() == 0) {
+                throw new GradleException("Missing Rust library: " + lib + ". See README build instructions.")
+            }
+        }
+    }
+}
+tasks.named('preBuild').configure { dependsOn tasks.named('verifyRustLibraries') }

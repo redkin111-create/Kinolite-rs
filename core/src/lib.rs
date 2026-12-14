@@ -1,6 +1,7 @@
-//! Standalone TV domain core; Android bridge is not connected yet.
+//! TV domain core and minimal JNI status bridge.
 pub mod catalog;
 pub mod provider;
+mod android_bridge;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Access { Unknown, Denied, Granted }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
