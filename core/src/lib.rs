@@ -2,6 +2,7 @@
 pub mod catalog;
 pub mod provider;
 pub mod epg;
+pub mod playlist;
 mod android_bridge;
 mod catalog_wire;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

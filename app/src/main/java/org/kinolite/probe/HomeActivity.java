@@ -41,6 +41,7 @@ public final class HomeActivity extends Activity {
     private EditText search;
     private Button more;
     private Button backToSeries;
+    private Button localTv;
     private final ThreadPoolExecutor worker=new ThreadPoolExecutor(1,1,10,TimeUnit.SECONDS,new LinkedBlockingQueue<>());
     private boolean started;
     private Future<?> pending;
@@ -98,6 +99,9 @@ public final class HomeActivity extends Activity {
         status.setGravity(Gravity.CENTER);
         panel.addView(heading);
         panel.addView(status);
+        localTv=tab("Мой плейлист IPTV",NativeCore.CHANNELS);
+        localTv.setOnClickListener(v->startActivity(new Intent(this,IptvActivity.class)));
+        panel.addView(localTv,new LinearLayout.LayoutParams(-1,-2));
         guide=label("",14,Color.LTGRAY);
         guide.setVisibility(View.GONE);
         panel.addView(guide);
@@ -158,6 +162,7 @@ public final class HomeActivity extends Activity {
         int request=++generation;
         if(pending!=null) pending.cancel(true);
         worker.purge();
+        localTv.setVisibility(kind==NativeCore.CHANNELS?View.VISIBLE:View.GONE);
         search.setVisibility(kind==NativeCore.SERIES?View.VISIBLE:View.GONE);
         backToSeries.setVisibility(kind==NativeCore.EPISODES?View.VISIBLE:View.GONE);
         more.setVisibility(View.GONE);
@@ -204,7 +209,7 @@ public final class HomeActivity extends Activity {
     private String message(CatalogSnapshot data) {
         switch(data.status) {
             case "ok": return data.items.isEmpty()?"Ничего не найдено.":"";
-            case "not_configured": return "Источник Кинопоиска не подключён.\nКаталог пока недоступен.";
+            case "not_configured": return "Выберите собственный источник.\nВстроенный каталог пока не подключён.";
             case "sign_in_required": return "Требуется вход.";
             case "access_denied": return "Доступ не предоставлен.";
             case "network": return "Ошибка сети. Выберите раздел повторно.";

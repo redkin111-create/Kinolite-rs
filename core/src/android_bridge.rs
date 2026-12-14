@@ -10,7 +10,7 @@ use std::ptr;
 #[no_mangle]
 pub extern "system" fn Java_org_kinolite_probe_NativeCore_abiVersion(
     _env: JNIEnv, _class: JClass,
-) -> jint { 3 }
+) -> jint { 4 }
 
 #[cfg(target_os = "android")]
 #[no_mangle]
@@ -37,4 +37,17 @@ mod tests {
         assert_eq!(response(&Unconfigured,-1,"","")["status"],"invalid_request");
         assert_eq!(response(&Unconfigured,4,"","")["status"],"invalid_request");
     }
+}
+
+#[cfg(target_os = "android")]
+#[no_mangle]
+pub extern "system" fn Java_org_kinolite_probe_NativeCore_parsePlaylistJson(
+    mut env: JNIEnv, _class: JClass, raw: JString,
+) -> jstring {
+    let result=std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let input:String=env.get_string(&raw).ok()?.into();
+        let data=crate::playlist::parse(&input).to_string();
+        env.new_string(data).ok().map(|s|s.into_raw())
+    }));
+    match result {Ok(Some(value))=>value,_=>ptr::null_mut()}
 }
