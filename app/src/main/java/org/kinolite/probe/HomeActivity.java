@@ -97,7 +97,7 @@ public final class HomeActivity extends Activity {
         search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
         search.setOnEditorActionListener((v,action,event)-> {
             if(action!=EditorInfo.IME_ACTION_SEARCH) return false;
-            query=search.getText().toString(); seriesId=""; 
+            query=search.getText().toString(); seriesId="";
             load(NativeCore.SERIES,query,""); return true;
         });
         panel.addView(search,new LinearLayout.LayoutParams(-1,-2));
@@ -133,7 +133,7 @@ public final class HomeActivity extends Activity {
     }
 
     private void showSection(int value) {
-        section=value; seriesId=""; 
+        section=value; seriesId="";
         channels.setSelected(value==NativeCore.CHANNELS);
         series.setSelected(value==NativeCore.SERIES);
         heading.setText(value==NativeCore.CHANNELS?"Телеканалы":"Сериалы");
@@ -168,7 +168,7 @@ public final class HomeActivity extends Activity {
     private String message(CatalogSnapshot data) {
         switch(data.status) {
             case "ok": return data.items.isEmpty()?"Ничего не найдено.":"";
-            case "not_configured": return "Источник Кинопоиска не подключён.\\nКаталог пока недоступен.";
+            case "not_configured": return "Источник Кинопоиска не подключён.\nКаталог пока недоступен.";
             case "sign_in_required": return "Требуется вход.";
             case "access_denied": return "Доступ не предоставлен.";
             case "network": return "Ошибка сети. Выберите раздел повторно.";
