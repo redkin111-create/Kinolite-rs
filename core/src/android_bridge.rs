@@ -1,16 +1,20 @@
-//! JNI boundary: versioned JSON catalogue snapshots, no credentials or stream URLs.
+//! JNI boundary: versioned JSON catalogue snapshots, catalogues omit stream URLs; only explicit selection resolves a user-provided IPTV URL.
 #[cfg(any(test, target_os = "android"))]
 use crate::{catalog_wire::response, provider::Unconfigured};
 #[cfg(target_os = "android")]
-use jni::{JNIEnv, objects::{JClass,JString}, sys::{jint,jstring}};
+use jni::{JNIEnv, objects::{JClass,JString}, sys::{jint,jstring}, objects::JByteArray};
 #[cfg(target_os = "android")]
-use std::ptr;
+use std::{ptr, sync::{Mutex, atomic::{AtomicU64, Ordering}}};
+#[cfg(target_os = "android")]
+static IPTV: Mutex<Option<crate::iptv::IptvPlaylist>> = Mutex::new(None);
+#[cfg(target_os = "android")]
+static REVISION: AtomicU64 = AtomicU64::new(1);
 
 #[cfg(target_os = "android")]
 #[no_mangle]
 pub extern "system" fn Java_org_kinolite_probe_NativeCore_abiVersion(
     _env: JNIEnv, _class: JClass,
-) -> jint { 3 }
+) -> jint { 4 }
 
 #[cfg(target_os = "android")]
 #[no_mangle]
@@ -20,7 +24,13 @@ pub extern "system" fn Java_org_kinolite_probe_NativeCore_catalogJson(
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let arg: String = env.get_string(&arg).ok()?.into();
         let cursor: String = env.get_string(&cursor).ok()?.into();
-        let data = response(&Unconfigured,kind,&arg,&cursor).to_string();
+        let state = IPTV.lock().ok()?;
+        let data = if kind == 0 || kind == 3 {
+            match state.as_ref() {
+                Some(playlist) => response(playlist,kind,&arg,&cursor),
+                None => response(&Unconfigured,kind,&arg,&cursor),
+            }
+        } else { response(&Unconfigured,kind,&arg,&cursor) }.to_string();
         env.new_string(data).ok().map(|s| s.into_raw())
     }));
     match result { Ok(Some(value)) => value, _ => ptr::null_mut() }
@@ -37,4 +47,38 @@ mod tests {
         assert_eq!(response(&Unconfigured,-1,"","")["status"],"invalid_request");
         assert_eq!(response(&Unconfigured,4,"","")["status"],"invalid_request");
     }
+}
+
+#[cfg(target_os = "android")]
+#[no_mangle]
+pub extern "system" fn Java_org_kinolite_probe_NativeCore_importM3u(
+    env: JNIEnv, _class: JClass, bytes: JByteArray,
+) -> jstring {
+    let result=std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let status=if env.get_array_length(&bytes).ok()? as usize > crate::iptv::MAX_PLAYLIST_BYTES { "too_large" } else {
+            let bytes=env.convert_byte_array(&bytes).ok()?;
+            let revision=REVISION.fetch_add(1,Ordering::Relaxed);
+            match crate::iptv::IptvPlaylist::parse(&bytes,revision) {
+                Ok(playlist)=>{ *IPTV.lock().ok()?=Some(playlist); "ok" },
+                Err(error)=>error.code(),
+            }
+        };
+        env.new_string(status).ok().map(|s|s.into_raw())
+    }));
+    match result { Ok(Some(v))=>v, _=>ptr::null_mut() }
+}
+
+#[cfg(target_os = "android")]
+#[no_mangle]
+pub extern "system" fn Java_org_kinolite_probe_NativeCore_resolveIptv(
+    mut env: JNIEnv, _class: JClass, id: JString,
+) -> jstring {
+    let result=std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let id:String=env.get_string(&id).ok()?.into();
+        if id.len()>256 { return None; }
+        let state=IPTV.lock().ok()?;
+        let url=state.as_ref()?.stream(&id)?;
+        env.new_string(url).ok().map(|s|s.into_raw())
+    }));
+    match result { Ok(Some(v))=>v, _=>ptr::null_mut() }
 }

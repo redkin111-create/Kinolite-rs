@@ -40,6 +40,10 @@ public final class HomeActivity extends Activity {
     private ListView list;
     private EditText search;
     private Button more;
+    private Button importM3u;
+    private boolean importing;
+    private static final int PICK_M3U=201;
+    private static final int MAX_M3U=1024*1024;
     private Button backToSeries;
     private final ThreadPoolExecutor worker=new ThreadPoolExecutor(1,1,10,TimeUnit.SECONDS,new LinkedBlockingQueue<>());
     private boolean started;
@@ -98,6 +102,9 @@ public final class HomeActivity extends Activity {
         status.setGravity(Gravity.CENTER);
         panel.addView(heading);
         panel.addView(status);
+        importM3u=tab("Импорт M3U",NativeCore.CHANNELS);
+        importM3u.setOnClickListener(v -> pickM3u());
+        panel.addView(importM3u);
         guide=label("",14,Color.LTGRAY);
         guide.setVisibility(View.GONE);
         panel.addView(guide);
@@ -121,8 +128,11 @@ public final class HomeActivity extends Activity {
             if(section==NativeCore.SERIES && seriesId.isEmpty()) {
                 seriesId=item.id;  load(NativeCore.EPISODES,seriesId,"");
             } else {
-                if(section==NativeCore.CHANNELS) loadGuide(item.id);
-                status.setText("Воспроизведение пока недоступно: источник не подтвердил право доступа.");
+                if(section==NativeCore.CHANNELS) {
+                    Intent play=new Intent(this,IptvActivity.class);
+                    play.putExtra("channel_id",item.id);
+                    startActivity(play);
+                } else status.setText("Подключите сервер медиатеки.");
             }
         });
         panel.addView(list,new LinearLayout.LayoutParams(-1,0,1));
@@ -158,6 +168,7 @@ public final class HomeActivity extends Activity {
         int request=++generation;
         if(pending!=null) pending.cancel(true);
         worker.purge();
+        importM3u.setVisibility(kind==NativeCore.CHANNELS?View.VISIBLE:View.GONE);
         search.setVisibility(kind==NativeCore.SERIES?View.VISIBLE:View.GONE);
         backToSeries.setVisibility(kind==NativeCore.EPISODES?View.VISIBLE:View.GONE);
         more.setVisibility(View.GONE);
@@ -180,6 +191,64 @@ public final class HomeActivity extends Activity {
         });
     }
 
+    private void pickM3u() {
+        if(importing) return;
+        new android.app.AlertDialog.Builder(this).setTitle("Импорт M3U")
+            .setMessage("Выберите плейлист, который вы вправе использовать. Поддерживаются HTTPS-потоки. Плейлист хранится только до завершения процесса.")
+            .setNegativeButton("Отмена",null)
+            .setPositiveButton("Выбрать файл",(dialog,which)->{
+                Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType("*/*");
+                try { startActivityForResult(intent,PICK_M3U); }
+                catch(android.content.ActivityNotFoundException e) { status.setText("На устройстве нет выбора файлов."); }
+            }).show();
+    }
+    @Override protected void onActivityResult(int request,int result,Intent data) {
+        super.onActivityResult(request,result,data);
+        if(request!=PICK_M3U || result!=RESULT_OK || data==null || data.getData()==null || importing) return;
+        android.net.Uri uri=data.getData();
+        if(!"content".equals(uri.getScheme())) return;
+        importing=true; importM3u.setEnabled(false);
+        worker.submit(()->{
+            String outcome;
+            try(java.io.InputStream input=getContentResolver().openInputStream(uri);
+                java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream()) {
+                if(input==null) throw new java.io.IOException();
+                byte[] buffer=new byte[8192];
+                int count;
+                while((count=input.read(buffer))!=-1) {
+                    if(count==0) throw new java.io.IOException();
+                    if(out.size()>MAX_M3U-count) throw new IllegalArgumentException();
+                    out.write(buffer,0,count);
+                }
+                outcome=NativeCore.importPlaylist(out.toByteArray());
+            } catch(IllegalArgumentException e) { outcome="too_large"; }
+              catch(java.io.IOException | SecurityException e) { outcome="read_error"; }
+            final String resultCode=outcome;
+            runOnUiThread(()->{
+                if(isDestroyed()) return;
+                importing=false; importM3u.setEnabled(true);
+                if("ok".equals(resultCode)) {
+                    if(started && section==NativeCore.CHANNELS) showSection(NativeCore.CHANNELS);
+                    android.widget.Toast.makeText(this,"Плейлист импортирован",android.widget.Toast.LENGTH_SHORT).show();
+                } else {
+                    android.widget.Toast.makeText(this,importError(resultCode),android.widget.Toast.LENGTH_LONG).show();
+                }
+            });
+        });
+    }
+    private String importError(String code) {
+        switch(code) {
+            case "too_large": return "Файл превышает 1 МиБ.";
+            case "too_many_channels": return "Максимум 512 каналов.";
+            case "unsupported_playlist": return "Нужен список HTTPS-каналов без дополнительных команд.";
+            case "empty_playlist": return "В плейлисте нет каналов.";
+            case "read_error": return "Не удалось прочитать файл.";
+            case "native_error": return "Ядро Rust недоступно.";
+            default: return "Некорректный M3U. Предыдущий список сохранён.";
+        }
+    }
     private void clearGuide() {
         ++guideGeneration;
         if(guidePending!=null) {guidePending.cancel(true); guidePending=null;}
@@ -204,7 +273,7 @@ public final class HomeActivity extends Activity {
     private String message(CatalogSnapshot data) {
         switch(data.status) {
             case "ok": return data.items.isEmpty()?"Ничего не найдено.":"";
-            case "not_configured": return "Источник Кинопоиска не подключён.\nКаталог пока недоступен.";
+            case "not_configured": return section==NativeCore.CHANNELS?"Импортируйте свой M3U-плейлист.":"Сервер медиатеки ещё не подключён.";
             case "sign_in_required": return "Требуется вход.";
             case "access_denied": return "Доступ не предоставлен.";
             case "network": return "Ошибка сети. Выберите раздел повторно.";
