@@ -26,7 +26,7 @@ final class TrackerLibrary {
         }
         String key(){
             // Never merge uncertain film years. Series with no year remain source-specific.
-            if(year.isEmpty())return source+":"+id;
+            if(year.isEmpty()||"Internet Archive".equals(source))return source+":"+id;
             return (series?"s:":"m:")+normalize(title)+":"+year;
         }
     }

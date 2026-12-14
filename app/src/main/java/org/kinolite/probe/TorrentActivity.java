@@ -39,7 +39,7 @@ public final class TorrentActivity extends Activity {
     private Future<?> input;
     private long session;
     private int generation;
-    private boolean active,choosing,playing;
+    private boolean active,choosing,playing,launchConsumed;
     private SinglePlayer player;
     private PlayerView surface;
     private LinearLayout panel,top;
@@ -70,10 +70,7 @@ public final class TorrentActivity extends Activity {
         root.addView(top,new FrameLayout.LayoutParams(-1,dp(48),Gravity.TOP));top.setVisibility(View.GONE);
         surface.setControllerVisibilityListener((PlayerView.ControllerVisibilityListener)v->{if(playing)top.setVisibility(v);});
         setContentView(root);pick.requestFocus();
-        if(state==null){String archiveId=getIntent().getStringExtra("archive_id"),archiveQuery=getIntent().getStringExtra("archive_query");
-            if(ArchiveTorrentIndex.idValid(archiveId))ui.post(()->confirmArchive(archiveId));
-            else if(archiveQuery!=null&&!archiveQuery.isEmpty())ui.post(()->startActivityForResult(new Intent(this,TorrentCatalogActivity.class).putExtra("query",archiveQuery.substring(0,Math.min(128,archiveQuery.length()))),PICK_ARCHIVE));
-        }
+        launchConsumed=state!=null;
     }
     private void confirmArchive(String id){
         if(!active||isFinishing()||session!=0||input!=null)return;
@@ -202,7 +199,14 @@ public final class TorrentActivity extends Activity {
         status.setText(msg);pick.setEnabled(true);catalog.setEnabled(true);pick.requestFocus();
     }
     @Override public void onWindowFocusChanged(boolean focus){super.onWindowFocusChanged(focus);if(focus&&playing)immersive();}
-    @Override protected void onResume(){super.onResume();active=true;}
+    @Override protected void onResume(){
+        super.onResume();active=true;
+        if(!launchConsumed){
+            launchConsumed=true;String id=getIntent().getStringExtra("archive_id"),q=getIntent().getStringExtra("archive_query");
+            if(ArchiveTorrentIndex.idValid(id))ui.post(()->confirmArchive(id));
+            else if(q!=null&&!q.isEmpty())ui.post(()->{if(active&&!isFinishing())startActivityForResult(new Intent(this,TorrentCatalogActivity.class).putExtra("query",q.substring(0,Math.min(128,q.length()))),PICK_ARCHIVE);});
+        }
+    }
     @Override protected void onPause(){
         active=false;
         try{if(session!=0||playing||input!=null)fail("Сеанс остановлен. Выберите торрент повторно.");}finally{super.onPause();}
