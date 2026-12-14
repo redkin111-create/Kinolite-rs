@@ -33,7 +33,9 @@ final class SinglePlayer implements Player.Listener {
             .setBufferDurationsMs(5000,15000,1000,2000).build();
         player=new ExoPlayer.Builder(context).setLoadControl(buffers).build();
         player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
-            .setMaxVideoSize(1280,720).build());
+            .setMaxVideoSize(1280,720)
+            .setPreferredAudioLanguage("ru")
+            .setPreferredTextLanguage("ru").build());
         try {
             player.addListener(this); view.setPlayer(player);
         } catch(RuntimeException error) {

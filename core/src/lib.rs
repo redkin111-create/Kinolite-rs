@@ -3,6 +3,7 @@ pub mod catalog;
 pub mod provider;
 pub mod epg;
 pub mod iptv;
+pub mod vod;
 mod android_bridge;
 mod catalog_wire;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
