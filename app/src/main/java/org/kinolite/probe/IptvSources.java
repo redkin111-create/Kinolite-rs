@@ -21,6 +21,7 @@ final class IptvSources {
             PlaylistStore.Source source=new PlaylistStore(context).load();
             restoreStatus=source==null?"not_configured":NativeCore.importPlaylist(source.bytes);
         } catch(IOException|GeneralSecurityException|RuntimeException e) { restoreStatus="storage_error"; }
+        if(Thread.currentThread().isInterrupted()) return "cancelled";
         restored=true; return restoreStatus;
     }
     static synchronized String importFile(Context context,Uri uri) {

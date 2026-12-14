@@ -7,7 +7,7 @@
 |---|---|---|
 | Основа 0.6.1 | PARTIAL / BUILD PASS | CI #8–9, Rust 22/22, Java 29/29; запуск на телефоне подтверждён; TV не проверен |
 | 1 M3U IPTV | WRITTEN | Rust парсер, атомарная замена списка, JNI ABI5, выбор файла, запуск выбранного HTTPS-канала через SinglePlayer; новые тесты написаны, не выполнены |
-| 2 IPTV завершение | PARTIAL / WRITTEN | AES-GCM/Keystore + AtomicFile, restore, ручной HTTPS import/refresh/remove, prev/next и явный HLS режим написаны. Группы, HTTP/LAN policy и физическая приёмка остаются; новых сборок нет |
+| 2 IPTV завершение | PARTIAL / WRITTEN | AES-GCM/Keystore + AtomicFile, restore, ручной HTTPS import/refresh/remove, prev/next и явный HLS режим написаны. PlaylistInput 13/13 host PASS; группы, HTTP/LAN policy и физическая приёмка остаются; новых сборок нет |
 | 3 XMLTV | TODO | Потоковый ограниченный парсер, tvg-id, now/next, без фонового опроса и загрузки всего EPG в RAM |
 | 4 Jellyfin | DESIGN | Конфигурируемый сервер, авторизация, фильмы/сериалы, пагинация, PlaybackInfo, Direct Play и серверный transcode, история |
 | 5 UI | TODO | Три раздела: телеканалы, фильмы, сериалы. Настройки источников; экран «Фильмы» появится с Jellyfin |
@@ -32,3 +32,5 @@
 - URL импорт/ручное обновление: HTTPS, без credentials в authority, без редиректов, лимит 1 МиБ, connect/read по 8 с, проверка deadline 20 с между чтениями. Строгая TLS-проверка; URL и ответы не логируются приложением. HTTP/LAN без TLS пока не поддержан. Файл обновляется повторным импортом.
 - Видеоплеер: предыдущий/следующий канал с циклическим переходом, CH+/CH- с пульта, один ExoPlayer при переключении; явный HLS режим для extensionless. ABI5, stale revision ID отклоняется. Группы отложены.
 - Добавлены тесты парсера/соседнего канала и PlaylistInputTest. Android/Rust сборка и устройство не проверены; Actions только ручные. Следующий функциональный этап XMLTV после статической ревизии.
+
+- Локально javac --release 17 + PlaylistInputTest: **13/13 PASS**. SHA Git blob обоих файлов совпали с коммитом b1eb507. Это проверка лимита, HTTPS-адресов, сохранения query и отмены/дедлайна чтения, не сетевой/Android/Keystore тест. После ревизии восстановление при отмене не кэширует ошибку; интерфейс HLS показывает текущий режим. Rust и Android не компилировались.

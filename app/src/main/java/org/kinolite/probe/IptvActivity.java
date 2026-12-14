@@ -17,6 +17,7 @@ public final class IptvActivity extends Activity {
     private TextView status;
     private String id;
     private boolean forceHls;
+    private android.widget.Button hls;
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
         id=saved==null?getIntent().getStringExtra("channel_id"):saved.getString("channel_id");
@@ -32,8 +33,8 @@ public final class IptvActivity extends Activity {
         previous.setOnClickListener(v->step(false));
         android.widget.Button next=new android.widget.Button(this); next.setText("Следующий");
         next.setOnClickListener(v->step(true));
-        android.widget.Button hls=new android.widget.Button(this); hls.setText("Режим HLS");
-        hls.setOnClickListener(v->{forceHls=!forceHls; open();});
+        hls=new android.widget.Button(this); updateHlsLabel();
+        hls.setOnClickListener(v->{forceHls=!forceHls; updateHlsLabel(); open();});
         controls.addView(previous); controls.addView(next); controls.addView(hls); root.addView(controls);
         surface=new PlayerView(this);
         surface.setUseController(true); surface.setFocusable(true);
@@ -47,8 +48,9 @@ public final class IptvActivity extends Activity {
     private void step(boolean forward) {
         String next=NativeCore.adjacent(id,forward);
         if(next==null) { status.setText("Список изменился. Вернитесь к каналам."); return; }
-        id=next; forceHls=false; open();
+        id=next; forceHls=false; updateHlsLabel(); open();
     }
+    private void updateHlsLabel() { hls.setText(forceHls?"HLS: принудительно":"Формат: авто"); }
     private void open() {
         String url=NativeCore.stream(id);
         if(url==null) { release(); status.setText("Канал недоступен. Вернитесь к списку каналов."); return; }
