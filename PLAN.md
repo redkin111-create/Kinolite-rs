@@ -7,22 +7,22 @@
 |---|---|---|
 | 0.1 Публичное исследование | DONE (первый проход) | OAuth, DRM и право на контент разделены; доступ провайдера отдельно |
 | 0.2 Диагностический прототип | PARTIAL | 0.1.0 обычный DASH на телефоне PASS, Widevine не подтверждён скриншотом, HLS в новом коде |
-| 0.3 Сборка | PARTIAL | CI #8: Rust 22/22, Java 29/29, NDK ARM32/ARM64 и assembleDebug PASS; lint FAIL, исправление ожидает проверки |
+| 0.3 Сборка | PASS (debug 0.6.1) | CI #8–9: Rust 22/22, Java 29/29, ARM JNI, assembleDebug, lint, ELF и zipalign PASS; APK опубликован |
 | 0.4 Физический ТВ | NOT RUN | Проверить ARM ABI, D-pad, Widevine, HLS, PSS, первый кадр |
 | 0.5 Доступ к провайдеру | BLOCKED | Найти и подтвердить разрешённый интерфейс реального контента |
-| 1 Rust + JNI | WRITTEN | JSON ABI v3 (EPG включена), каталоги каналов/сериалов/серий; сборка ARM32/ARM64 PASS в CI #8; запуск JNI на устройстве и реальные данные не проверены |
+| 1 Rust + JNI | WRITTEN | JSON ABI v3 (EPG включена), каталоги каналов/сериалов/серий; сборка ARM32/ARM64 и ELF/zipalign PASS в CI #9; запуск JNI на устройстве и реальные данные не проверены |
 | 2 UI | WRITTEN | Два раздела, список, поиск, эпизоды, пагинация; физический D-pad/память не проверены |
 | 3 Авторизация и реальный каталог | DEFERRED / BLOCKED | Получение кода OAuth подтверждено; обмен и API контента не подтверждены |
 | 4 Реальное воспроизведение | BLOCKED | Право доступа, штатная лицензия, реальный канал и серия |
 | 5 Видеодвижок | PARTIAL | SinglePlayer на диагностике, политика переключения/retry Java PASS; Android не проверен |
 | 6 История просмотра | PARTIAL | Снимки истории диагностического режима сохраняются локально; 13 Java проверок PASS; интеграция с аккаунтом и Android не проверена |
 | 7 Программа передач | WRITTEN / BLOCKED | Rust now/next и wire-тесты PASS, Android-отображение написано; источник и реальные данные не проверены |
-| 8 Комплексная приёмка | PARTIAL / LINT FAIL | [CI #8](https://github.com/redkin111-create/Kinolite-rs/actions/runs/49338737692): 22 Rust + 29 Java PASS, assembleDebug PASS, 1 lint error; APK не опубликован. Исправление и Android-only повтор |
+| 8 Комплексная приёмка | PARTIAL (BUILD PASS) | [CI #9](https://github.com/redkin111-create/Kinolite-rs/actions/runs/49354150131) Android PASS, [APK](https://github.com/redkin111-create/Kinolite-rs/actions/runs/49354150131/artifacts/16793000102); физические устройства и реальный провайдер не проверены |
 
 ## Очередь дальнейших работ
 1. Минимальная независимая инфраструктура и первый проход статической ревизии выполнены; не добавлять новые разделы.
-2. CI #8 выполнен на изолированной ветке; исправить единственную блокирующую ошибку Android Lint и повторить только Android job на отдельной ветке. Успешные host Rust/Java тесты не повторять, их исходники неизменны. Main остаётся workflow_dispatch, без эмуляторов.
-3. Одна комплексная сборка и проверка физического ТВ: управление, переключение демо, Widevine, HLS, восстановление позиции, PSS.
+2. CI #8–9 завершены: debug APK собран, host Rust/Java проверки выполнены на неизменённых исходниках. Дополнительная сборка не нужна; main остаётся workflow_dispatch.
+3. Следующий шаг — установка APK на физические телефон и ТВ по docs/acceptance.md: управление, переключение демо, Widevine, HLS, восстановление позиции, PSS.
 4. Ключевой внешний блокер — подтвердить разрешённый доступ к каналам и сериалам Кинопоиска; после этого интегрировать каталог, EPG, сессии воспроизведения и историю по аккаунту. Без этого клиент не является заменой Кинопоиска. Не писать фиктивный провайдер для выдачи за рабочий сервис.
 5. При каждом изменении обновлять таблицу, журнал, новые риски и критерии приёмки. Не запускать GitHub Actions на каждый коммит.
 
@@ -107,3 +107,8 @@
 - [CI #8](https://github.com/redkin111-create/Kinolite-rs/actions/runs/49338737692), head e292be4ba74a760bdfb605e620398939b799aec1 (исходники main 18c3266; отличается только триггер workflow). Rust 22/22 PASS, Java 16+13 PASS, NDK JNI ARM32/ARM64 PASS, :app:assembleDebug PASS. :app:lintDebug FAIL: 1 error, 6 warnings; APK проверки и upload пропущены.
 - Причина: UnsafeOptInUsageError в HomeActivity.java:70 при ссылке MainActivity.class, класс диагностики помечен UnstableApi и распространяет требование opt-in на вызывающий код. Исправление: локальный androidx.annotation.OptIn в MainActivity, явная зависимость annotation-experimental. Lint не отключён. ANDROID_NDK_ROOT согласован с ANDROID_NDK_HOME по предупреждению из лога. Rust и host Java logic не менялись.
 - Статус исправления: WRITTEN, повторная Android сборка необходима; device acceptance и реальный Кинопоиск по-прежнему не проверены. Не повторять успешный host job без причины.
+
+## Приёмка 0.6.1 — CI #9 BUILD PASS
+- [CI #9](https://github.com/redkin111-create/Kinolite-rs/actions/runs/49354150131), head 14603ef9f2707dd0aa61e311915fdb737ddd772b, Android job 151883249883: Rust JNI ARM32/ARM64, assembleDebug, lintDebug, ELF/zipalign 16 KiB, upload PASS. Rust host job намеренно пропущен; 22 Rust и 29 Java проверок CI #8 остаются применимы, исходники не менялись.
+- Сравнение деревьев build head и main 6be9680: отличается исключительно .github/workflows/build.yml (изолированный триггер и пропуск host job). [Артефакт](https://github.com/redkin111-create/Kinolite-rs/actions/runs/49354150131/artifacts/16793000102), ZIP 4 785 649 байт, SHA256 архива по GitHub cc6a05adaf3d6733075a60dd4f533930fccfa19c79c9b313bbec4fc798cbe1df, expires 2027-03-14. Это debug APK, не release; размер самого APK не измерялся.
+- В логе остаются предупреждения инструментов Node и javac Scope.LIBRARY_GROUP; они не блокируют сборку. Не утверждать отсутствие предупреждений. Новых CI запусков не было. Следующее: физическая приёмка и разрешённый доступ к Кинопоиску; итог продукта PARTIAL.

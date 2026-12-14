@@ -1,5 +1,5 @@
 # Ручная приёмка 0.6.1
-Статус: PARTIAL. CI #8: host Rust 22/22, Java 29/29, ARM JNI и assembleDebug PASS; lint FAIL (1 error, 6 warnings), артефакт не опубликован. Исправлен opt-in диагностики; Android-only повтор требуется. Main только workflow_dispatch.
+Статус: PARTIAL / BUILD PASS. CI #8: Rust 22/22, Java 29/29. [CI #9](https://github.com/redkin111-create/Kinolite-rs/actions/runs/49354150131): Android build/lint, ARM JNI, ELF/zipalign и upload PASS. [Скачать ZIP с debug APK](https://github.com/redkin111-create/Kinolite-rs/actions/runs/49354150131/artifacts/16793000102). Физическая приёмка NOT RUN. Main только workflow_dispatch.
 ## Перед сборкой
 - Проверить head main, отсутствие секретов/проприетарных APK, только workflow_dispatch.
 - Один ручной workflow Build KinoLite APK: host Rust tests, host Java checks, NDK ARM32/ARM64, Android assembleDebug/lintDebug, проверка APK ELF и zipalign.
