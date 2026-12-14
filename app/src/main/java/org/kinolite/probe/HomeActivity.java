@@ -59,9 +59,7 @@ public final class HomeActivity extends Activity {
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
-        if (saved != null && saved.getInt(STATE_SECTION) == NativeCore.SERIES) {
-            section = NativeCore.SERIES;
-        }
+        // VOD screens own their state. The home catalogue remains IPTV.
         if(saved!=null) {query=saved.getString("query","");channelQuery=saved.getString("channel_query","");selectedGroup=saved.getString("selected_group");returnChannel=saved.getString("return_channel","");restoreChannelFocus=!returnChannel.isEmpty();}
         worker.allowCoreThreadTimeOut(true);
         LinearLayout root = new LinearLayout(this);
@@ -86,15 +84,17 @@ public final class HomeActivity extends Activity {
         tabs.setOrientation(LinearLayout.HORIZONTAL);
         channels = tab("Телеканалы", NativeCore.CHANNELS);
         series = tab("Сериалы", NativeCore.SERIES);
+        series.setOnClickListener(v->startActivity(new Intent(this,CinemaActivity.class).putExtra("series",true)));
+        Button films=tab("Фильмы",NativeCore.SERIES);films.setOnClickListener(v->startActivity(new Intent(this,CinemaActivity.class).putExtra("series",false)));films.setId(View.generateViewId());
         channels.setId(View.generateViewId());
         series.setId(View.generateViewId());
-        channels.setNextFocusRightId(series.getId());
-        series.setNextFocusLeftId(channels.getId());
+        channels.setNextFocusRightId(films.getId());films.setNextFocusLeftId(channels.getId());films.setNextFocusRightId(series.getId());series.setNextFocusLeftId(films.getId());
         LinearLayout.LayoutParams left = new LinearLayout.LayoutParams(dp(112), dp(38));
         left.setMargins(0,0,dp(6),0);
         LinearLayout.LayoutParams right = new LinearLayout.LayoutParams(dp(92), dp(38));
         right.setMargins(0,0,0,0);
         tabs.addView(channels, left);
+        LinearLayout.LayoutParams movieParams=new LinearLayout.LayoutParams(dp(84),dp(38));movieParams.setMargins(0,0,dp(6),0);tabs.addView(films,movieParams);
         tabs.addView(series, right);
         header.addView(tabs,new LinearLayout.LayoutParams(-2,-2));
 

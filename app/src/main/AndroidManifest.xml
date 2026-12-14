@@ -7,6 +7,8 @@
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LEANBACK_LAUNCHER"/></intent-filter>
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
+        <activity android:name=".CinemaActivity" android:exported="false" android:screenOrientation="landscape"/>
+        <activity android:name=".CinemaPlayerActivity" android:exported="false" android:screenOrientation="landscape"/>
         <activity android:name=".IptvActivity" android:exported="false" android:screenOrientation="landscape"/>
         <activity android:name=".MainActivity" android:exported="false" android:screenOrientation="landscape"/>
     </application>
