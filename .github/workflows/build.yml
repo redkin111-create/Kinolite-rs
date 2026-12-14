@@ -47,7 +47,8 @@ jobs:
       - name: Host Java policy checks
         run: |
           mkdir -p /tmp/kinolite-checks
-          javac --release 17 -d /tmp/kinolite-checks app/src/main/java/org/kinolite/probe/{PlaybackOrder,ResumeHistory,SourcePolicy}.java tools/{PlaybackOrderTest,ResumeHistoryTest,SourcePolicyTest}.java
+          javac --release 17 -d /tmp/kinolite-checks app/src/main/java/org/kinolite/probe/{PlaybackOrder,ResumeHistory,SourcePolicy,XmlGuide}.java tools/{PlaybackOrderTest,ResumeHistoryTest,SourcePolicyTest,XmlGuideTest}.java
           java -cp /tmp/kinolite-checks org.kinolite.probe.PlaybackOrderTest
           java -cp /tmp/kinolite-checks org.kinolite.probe.ResumeHistoryTest
           java -cp /tmp/kinolite-checks org.kinolite.probe.SourcePolicyTest
+          java -cp /tmp/kinolite-checks org.kinolite.probe.XmlGuideTest

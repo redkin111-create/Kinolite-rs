@@ -17,6 +17,8 @@ public final class SourcePolicyTest {
         fail(()->SourcePolicy.read(new ByteArrayInputStream(new byte[SourcePolicy.LIMIT+1]),SourcePolicy.deadline()));
         fail(()->SourcePolicy.read(new ByteArrayInputStream(new byte[1]),System.nanoTime()-1));
         fail(()->SourcePolicy.read(null,SourcePolicy.deadline()));
+        check(SourcePolicy.read(new ByteArrayInputStream(new byte[4]),SourcePolicy.deadline(),4).length==4);
+        fail(()->SourcePolicy.read(new ByteArrayInputStream(new byte[5]),SourcePolicy.deadline(),4));
         Thread.currentThread().interrupt();
         try{fail(()->SourcePolicy.read(new ByteArrayInputStream(new byte[1]),SourcePolicy.deadline()));}finally{Thread.interrupted();}
         System.out.println("SourcePolicy: "+count+" checks PASS");
