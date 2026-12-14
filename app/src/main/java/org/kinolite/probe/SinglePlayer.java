@@ -34,7 +34,11 @@ final class SinglePlayer implements Player.Listener {
         player=new ExoPlayer.Builder(context).setLoadControl(buffers).build();
         player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
             .setMaxVideoSize(1280,720).build());
-        player.addListener(this); view.setPlayer(player);
+        try {
+            player.addListener(this); view.setPlayer(player);
+        } catch(RuntimeException error) {
+            player.removeListener(this); player.release(); throw error;
+        }
     }
     void open(MediaItem item,long position) {
         if(closed) throw new IllegalStateException("Player released");
@@ -60,7 +64,7 @@ final class SinglePlayer implements Player.Listener {
         }
     }
     @Override public void onPlaybackStateChanged(int state) {
-        if(active&&!closed&&state==Player.STATE_ENDED) {
+        if(active&&!closed&&state==Player.STATE_ENDED&&player.getPlaybackState()==Player.STATE_ENDED) {
             cancelRetry(); events.ended();
         }
     }
@@ -92,6 +96,7 @@ final class SinglePlayer implements Player.Listener {
     void close() {
         if(closed) return;
         closed=true; active=false; ++generation; cancelRetry();
-        player.removeListener(this); view.setPlayer(null); player.release();
+        player.removeListener(this);
+        try { view.setPlayer(null); } finally { player.release(); }
     }
 }

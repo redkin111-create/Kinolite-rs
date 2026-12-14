@@ -17,8 +17,9 @@ import android.widget.ListView;
 import android.widget.ArrayAdapter;
 import android.widget.EditText;
 import android.view.inputmethod.EditorInfo;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.Future;
 import java.util.ArrayList;
 
@@ -40,7 +41,8 @@ public final class HomeActivity extends Activity {
     private EditText search;
     private Button more;
     private Button backToSeries;
-    private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private final ThreadPoolExecutor worker=new ThreadPoolExecutor(1,1,10,TimeUnit.SECONDS,new LinkedBlockingQueue<>());
+    private boolean started;
     private Future<?> pending;
     private int generation;
     private String seriesId="", query="";
@@ -51,6 +53,8 @@ public final class HomeActivity extends Activity {
         if (saved != null && saved.getInt(STATE_SECTION) == NativeCore.SERIES) {
             section = NativeCore.SERIES;
         }
+        if(saved!=null) query=saved.getString("query","");
+        worker.allowCoreThreadTimeOut(true);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(24), dp(16), dp(24), dp(16));
@@ -99,6 +103,7 @@ public final class HomeActivity extends Activity {
         panel.addView(guide);
         search=new EditText(this);
         search.setSingleLine(true); search.setHint("Поиск сериалов");
+        search.setText(query); search.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(128)});
         search.setTextColor(Color.WHITE); search.setHintTextColor(Color.LTGRAY);
         search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
         search.setOnEditorActionListener((v,action,event)-> {
@@ -125,9 +130,9 @@ public final class HomeActivity extends Activity {
         more.setOnClickListener(v->{ if(!snapshot.nextCursor.isEmpty()) load(NativeCore.SERIES,query,snapshot.nextCursor); });
         panel.addView(more);
         root.addView(panel, new LinearLayout.LayoutParams(-1, 0, 1));
+        SafeInsets.apply(root);
         setContentView(root);
-        showSection(section);
-        (section == NativeCore.SERIES ? series : channels).requestFocus();
+        root.requestApplyInsets();
     }
 
     private Button tab(String text, int target) {
@@ -148,9 +153,11 @@ public final class HomeActivity extends Activity {
     }
 
     private void load(int kind,String arg,String page) {
+        if(!started) return;
         clearGuide();
         int request=++generation;
         if(pending!=null) pending.cancel(true);
+        worker.purge();
         search.setVisibility(kind==NativeCore.SERIES?View.VISIBLE:View.GONE);
         backToSeries.setVisibility(kind==NativeCore.EPISODES?View.VISIBLE:View.GONE);
         more.setVisibility(View.GONE);
@@ -160,7 +167,7 @@ public final class HomeActivity extends Activity {
         pending=worker.submit(()-> {
             CatalogSnapshot data=CatalogSnapshot.parse(NativeCore.catalog(kind,arg,page),kind);
             runOnUiThread(()->{
-                if(isDestroyed()||request!=generation) return;
+                if(!started||isDestroyed()||request!=generation) return;
                 snapshot=data;
                 ArrayList<String> labels=new ArrayList<>(data.items.size());
                 for(CatalogSnapshot.Item item:data.items) {
@@ -176,18 +183,20 @@ public final class HomeActivity extends Activity {
     private void clearGuide() {
         ++guideGeneration;
         if(guidePending!=null) {guidePending.cancel(true); guidePending=null;}
+        worker.purge();
         guide.setText(""); guide.setVisibility(View.GONE);
     }
 
     private void loadGuide(String channelId) {
+        if(!started) return;
         clearGuide();
         final int request=guideGeneration;
         guide.setVisibility(View.VISIBLE);
         guide.setText("Загрузка программы передач…");
         guidePending=worker.submit(()-> {
-            String result=GuideSnapshot.describe(NativeCore.catalog(3,channelId,Long.toString(System.currentTimeMillis()/1000)));
+            String result=GuideSnapshot.describe(NativeCore.catalog(NativeCore.GUIDE,channelId,Long.toString(System.currentTimeMillis()/1000)));
             runOnUiThread(()->{
-                if(!isDestroyed()&&request==guideGeneration&&section==NativeCore.CHANNELS) guide.setText(result);
+                if(started&&!isDestroyed()&&request==guideGeneration&&section==NativeCore.CHANNELS) guide.setText(result);
             });
         });
     }
@@ -207,6 +216,20 @@ public final class HomeActivity extends Activity {
     @Override public void onBackPressed() {
         if(section==NativeCore.SERIES&&!seriesId.isEmpty()) { showSection(NativeCore.SERIES); return; }
         super.onBackPressed();
+    }
+
+    @Override protected void onStart() {
+        super.onStart(); started=true;
+        showSection(section);
+        (section==NativeCore.SERIES?series:channels).requestFocus();
+    }
+
+    @Override protected void onStop() {
+        started=false; ++generation;
+        clearGuide();
+        if(pending!=null) {pending.cancel(true); pending=null;}
+        worker.purge();
+        super.onStop();
     }
 
     @Override protected void onDestroy() {
@@ -243,6 +266,7 @@ public final class HomeActivity extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle out) {
         out.putInt(STATE_SECTION, section);
+        out.putString("query",query);
         super.onSaveInstanceState(out);
     }
 }

@@ -10,7 +10,7 @@ use std::ptr;
 #[no_mangle]
 pub extern "system" fn Java_org_kinolite_probe_NativeCore_abiVersion(
     _env: JNIEnv, _class: JClass,
-) -> jint { 2 }
+) -> jint { 3 }
 
 #[cfg(target_os = "android")]
 #[no_mangle]

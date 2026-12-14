@@ -45,7 +45,8 @@ public final class MainActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(24,16,24,16);
+        float density=getResources().getDisplayMetrics().density;
+        root.setPadding(Math.round(24*density),Math.round(16*density),Math.round(24*density),Math.round(16*density));
         root.setBackgroundColor(Color.rgb(17,23,29));
         TextView header = new TextView(this);
         header.setText("KinoLite RS / тест телевизора"); header.setTextColor(Color.WHITE); header.setTextSize(22);
@@ -67,7 +68,9 @@ public final class MainActivity extends Activity {
         root.addView(status);
         surface = new PlayerView(this); surface.setUseController(true); surface.setFocusable(true);
         root.addView(surface,new LinearLayout.LayoutParams(-1,0,1));
+        SafeInsets.apply(root);
         setContentView(root);
+        root.requestApplyInsets();
         deviceInfo = inspectDevice();
         report("Выберите тест пультом. Только тестовые потоки Google и Apple; не телеканалы Кинопоиска.");
         clear.requestFocus();
@@ -138,7 +141,10 @@ public final class MainActivity extends Activity {
         ++selectionGeneration;
         if(player!=null) {remember(); player.close(); player=null;}
     }
-    @Override protected void onPause() { remember(); super.onPause(); }
+    @Override protected void onPause() {
+        if(player!=null) {releasePlayer(); mode="idle"; report("Остановлено при уходе с экрана");}
+        super.onPause();
+    }
     @Override protected void onStop() { releasePlayer(); super.onStop(); }
 }
 
