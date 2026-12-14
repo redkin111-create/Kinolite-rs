@@ -15,3 +15,9 @@ API references:
 - https://docs.rs/librqbit/9.1.0/librqbit/struct.AddTorrentOptions.html
 - https://docs.rs/librqbit/9.1.0/librqbit/struct.ManagedTorrent.html
 - https://docs.rs/crate/librqbit/9.1.0/features
+
+## Local synthetic fixture
+```sh
+python3 experiments/torrent-spike/make_fixture.py /tmp/kinolite-fixture
+```
+The generator creates a 30-second H.264/AAC test pattern and tone (CC0), a single-file private BEP-3 descriptor, and a hash manifest. Its announce URL deliberately points to loopback port 18080; there is no public torrent source. A local tracker and seeder still need to be provisioned for a complete network test. No network test performed. Host generation and ffprobe passed: 640x360, 30 seconds, 3002699 bytes, 46 pieces; output hashes vary with FFmpeg version. The next test must compare read/seek bytes against the original and ensure the first read precedes completion. Exact pinned 9.1.0 upstream docs were not accessible during this pass; related upstream 9.0.1 and 9.1.0 API search results are not a substitute for compiling the exact crate.
