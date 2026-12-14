@@ -7,10 +7,8 @@ import android.media.MediaDrm;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Debug;
-import android.os.SystemClock;
 import android.util.Log;
 import android.view.Gravity;
-import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -18,10 +16,6 @@ import android.widget.TextView;
 import androidx.media3.common.C;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.MimeTypes;
-import androidx.media3.common.PlaybackException;
-import androidx.media3.common.Player;
-import androidx.media3.exoplayer.ExoPlayer;
-import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.ui.PlayerView;
 
 /** Public Media3 demonstration streams only. No account data or Kinopoisk endpoints. */
@@ -31,13 +25,15 @@ public final class MainActivity extends Activity {
     private static final String CLEAR = "https://storage.googleapis.com/wvmedia/clear/h264/tears/tears.mpd";
     private static final String DRM = "https://storage.googleapis.com/wvmedia/cenc/h264/tears/tears.mpd";
     private static final String LICENSE = "https://proxy.uat.widevine.com/proxy?video_id=2015_tears&provider=widevine_test";
+    private static final String HLS = "https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_16x9/bipbop_16x9_variant.m3u8";
     private PlayerView surface;
     private TextView status;
-    private ExoPlayer player;
-    private long started;
+    private SinglePlayer player;
+    private int selected = -1;
+    private final long[] demoPositions = new long[3];
+    private boolean sequence;
     private String mode = "idle";
     private String deviceInfo;
-    private boolean firstFrame;
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -50,19 +46,24 @@ public final class MainActivity extends Activity {
         root.addView(header);
         LinearLayout buttons = new LinearLayout(this);
         buttons.setGravity(Gravity.CENTER_VERTICAL);
-        Button clear = button("Без DRM", () -> play(false));
-        Button drm = button("Widevine", () -> play(true));
-        Button stop = button("Стоп", () -> { releasePlayer(); report("Остановлено"); });
+        Button clear = button("Без DRM", () -> startTest(0));
+        Button drm = button("Widevine", () -> startTest(1));
+        Button hls = button("HLS", () -> startTest(2));
+        Button next = button("Далее", () -> startTest(selected<0?0:PlaybackOrder.channel(selected,3,true)));
+        Button stop = button("Стоп", () -> { releasePlayer(); mode="idle"; report("Остановлено"); });
         Button memory = button("Память", () -> report("Измерение PSS"));
-        for (Button b : new Button[]{clear,drm,stop,memory}) buttons.addView(b,new LinearLayout.LayoutParams(0,-2,1));
+        for (Button b : new Button[]{clear,drm,hls,next,stop,memory}) buttons.addView(b,new LinearLayout.LayoutParams(0,-2,1));
         root.addView(buttons);
+        Button auto = button("Автопереход: выкл.", () -> {});
+        auto.setOnClickListener(v -> { sequence=!sequence; auto.setText(sequence?"Автопереход: вкл.":"Автопереход: выкл."); });
+        root.addView(auto);
         status = new TextView(this); status.setTextColor(Color.WHITE); status.setTextSize(15);
         root.addView(status);
-        surface = new PlayerView(this); surface.setUseController(false); surface.setFocusable(false);
+        surface = new PlayerView(this); surface.setUseController(true); surface.setFocusable(true);
         root.addView(surface,new LinearLayout.LayoutParams(-1,0,1));
         setContentView(root);
         deviceInfo = inspectDevice();
-        report("Выберите тест пультом. Используются открытые тестовые потоки Google.");
+        report("Выберите тест пультом. Только тестовые потоки Google и Apple; не телеканалы Кинопоиска.");
         clear.requestFocus();
     }
     private Button button(String text,Runnable action) {
@@ -86,32 +87,40 @@ public final class MainActivity extends Activity {
         String line = mode + " | " + message + " | PSS " + mem.getTotalPss()/1024 + " MiB";
         status.setText(deviceInfo + "\n" + line); Log.i(TAG,deviceInfo + " | " + line);
     }
-    private void play(boolean protectedStream) {
-        releasePlayer(); mode = protectedStream ? "Widevine" : "Clear"; firstFrame = false;
-        started = SystemClock.elapsedRealtime();
-        report("Подключение");
+    private void startTest(int index) {
+        if(index<0||index>=demoPositions.length) return;
+        remember();
+        selected=index; mode=index==0?"Clear":index==1?"Widevine":"HLS (демо)";
         try {
-            DefaultLoadControl buffers = new DefaultLoadControl.Builder()
-                .setBufferDurationsMs(5000,15000,1000,2000).build();
-            player = new ExoPlayer.Builder(this).setLoadControl(buffers).build();
-            player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon().setMaxVideoSize(1280,720).build());
-            surface.setPlayer(player);
-            MediaItem.Builder item = new MediaItem.Builder().setUri(protectedStream ? DRM : CLEAR).setMimeType(MimeTypes.APPLICATION_MPD);
-            if(protectedStream) item.setDrmConfiguration(new MediaItem.DrmConfiguration.Builder(C.WIDEVINE_UUID).setLicenseUri(LICENSE).build());
-            player.addListener(new Player.Listener() {
-                @Override public void onRenderedFirstFrame() {
-                    if (!firstFrame) { firstFrame = true; report("Первый кадр: " + (SystemClock.elapsedRealtime()-started) + " мс"); }
-                }
-                @Override public void onPlayerError(PlaybackException error) { report("Ошибка: " + error.getErrorCodeName()); }
-                @Override public void onPlaybackStateChanged(int state) {
-                    if(state==Player.STATE_ENDED) report("Воспроизведение завершено");
+            if(player==null) player=new SinglePlayer(this,surface,new SinglePlayer.Events() {
+                @Override public void status(String message) { report(message); }
+                @Override public void ended() {
+                    if(selected>=0) demoPositions[selected]=0;
+                    report("Воспроизведение завершено");
+                    int next=PlaybackOrder.nextEpisode(selected,demoPositions.length);
+                    if(sequence&&next>=0) surface.post(()-> {
+                        if(player!=null&&sequence&&PlaybackOrder.nextEpisode(selected,demoPositions.length)==next)
+                            startTest(next);
+                    });
                 }
             });
-            player.setMediaItem(item.build()); player.prepare(); player.play();
-        } catch(RuntimeException e) { releasePlayer(); report("Ошибка запуска: " + e.getClass().getSimpleName()); }
+            MediaItem.Builder item=new MediaItem.Builder()
+                .setMediaId("demo-"+index)
+                .setUri(index==0?CLEAR:index==1?DRM:HLS)
+                .setMimeType(index==2?MimeTypes.APPLICATION_M3U8:MimeTypes.APPLICATION_MPD);
+            if(index==1) item.setDrmConfiguration(new MediaItem.DrmConfiguration.Builder(C.WIDEVINE_UUID)
+                .setLicenseUri(LICENSE).build());
+            player.open(item.build(),demoPositions[index]);
+        } catch(RuntimeException e) {
+            releasePlayer(); report("Ошибка запуска: "+e.getClass().getSimpleName());
+        }
+    }
+    private void remember() {
+        if(player!=null&&selected>=0) demoPositions[selected]=player.position();
     }
     private void releasePlayer() {
-        if(player != null) { surface.setPlayer(null); player.release(); player=null; }
+        if(player!=null) {remember(); player.close(); player=null;}
     }
     @Override protected void onStop() { releasePlayer(); super.onStop(); }
 }
+

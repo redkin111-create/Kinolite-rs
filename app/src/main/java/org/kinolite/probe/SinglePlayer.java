@@ -1,0 +1,95 @@
+package org.kinolite.probe;
+
+import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.PlaybackException;
+import androidx.media3.common.Player;
+import androidx.media3.exoplayer.DefaultLoadControl;
+import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.ui.PlayerView;
+
+/** One ExoPlayer per active screen. Main-thread only. Caller supplies an authorized item.
+ * No URL discovery, DRM fallback, speculative requests or account credentials. */
+@androidx.media3.common.util.UnstableApi
+final class SinglePlayer implements Player.Listener {
+    interface Events {
+        void status(String message);
+        void ended();
+    }
+    private final ExoPlayer player;
+    private final PlayerView view;
+    private final Events events;
+    private final Handler handler=new Handler(Looper.getMainLooper());
+    private boolean closed, active, firstFrame;
+    private int retries, generation;
+    private long started;
+    private Runnable retry;
+    SinglePlayer(Context context, PlayerView view, Events events) {
+        this.view=view; this.events=events;
+        DefaultLoadControl buffers=new DefaultLoadControl.Builder()
+            .setBufferDurationsMs(5000,15000,1000,2000).build();
+        player=new ExoPlayer.Builder(context).setLoadControl(buffers).build();
+        player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
+            .setMaxVideoSize(1280,720).build());
+        player.addListener(this); view.setPlayer(player);
+    }
+    void open(MediaItem item,long position) {
+        if(closed) throw new IllegalStateException("Player released");
+        cancelRetry(); ++generation; active=false;
+        player.stop(); player.clearMediaItems();
+        retries=0; firstFrame=false; started=SystemClock.elapsedRealtime();
+        active=true;
+        player.setMediaItem(item);
+        if(position>0) player.seekTo(position);
+        player.prepare(); player.play();
+        events.status("Подключение");
+    }
+    long position() {
+        return active&&!closed ? PlaybackOrder.resumePosition(player.getCurrentPosition(),
+            player.getDuration(),player.getPlaybackState()==Player.STATE_ENDED,player.isCurrentMediaItemLive()) : 0;
+    }
+    @Override public void onRenderedFirstFrame() {
+        if(active&&!closed&&!firstFrame) {
+            firstFrame=true;
+            events.status("Первый кадр: "+(SystemClock.elapsedRealtime()-started)+" мс");
+        }
+    }
+    @Override public void onPlaybackStateChanged(int state) {
+        if(active&&!closed&&state==Player.STATE_ENDED) {
+            cancelRetry(); events.ended();
+        }
+    }
+    @Override public void onPlayerError(PlaybackException error) {
+        if(closed||!active) return;
+        cancelRetry();
+        int code=error.errorCode;
+        boolean liveWindow=code==PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW;
+        boolean recoverable=liveWindow||code==PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED
+            ||code==PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT;
+        long delay=recoverable?PlaybackOrder.retryDelay(retries):-1;
+        if(delay<0) {
+            events.status("Ошибка: "+error.getErrorCodeName()); return;
+        }
+        retries++;
+        final int request=generation;
+        events.status("Повтор подключения "+retries+"/"+PlaybackOrder.MAX_RETRIES);
+        retry=()-> {
+            retry=null;
+            if(closed||!active||request!=generation) return;
+            if(liveWindow) player.seekToDefaultPosition();
+            player.prepare(); player.play();
+        };
+        handler.postDelayed(retry,delay);
+    }
+    private void cancelRetry() {
+        if(retry!=null) {handler.removeCallbacks(retry); retry=null;}
+    }
+    void close() {
+        if(closed) return;
+        closed=true; active=false; ++generation; cancelRetry();
+        player.removeListener(this); view.setPlayer(null); player.release();
+    }
+}
