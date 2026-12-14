@@ -90,3 +90,6 @@
 - Torrent VOD host proof сохранён, Android backend/JNI ещё не подключён; RuTracker/Rutor не интегрированы. Не выдавать новый UI за работающую торрент-медиатеку. Следом один согласованный CI + физическая приёмка.
 
 - Final static source check: read back from GitHub, exact playlist blob matches local original, 123 unique IDs and URLs, 10 groups, 121 distinct logo mappings (no extraneous IDs; two missing: Честный детектив, Конгресс ТВ). Added Rust parse regression and Python asset invariant to manual CI, not executed in CI yet. Added first Caminandes episode (Commons file, VP9 transcodes documented). All three episodes listed; compatibility/actual playback not tested. No new Actions run.
+
+## Android Torrent VOD — 0.7.4 first pass
+- Add librqbit 9.1.0, Tokio and Android JNI session actor. Single active foreground session, bounded .torrent metadata, file selection, range read/seek, cancellation, private temp cache, 2 GiB total payload limit + 256 MiB free margin, peer limit 12, no DHT/listener/local discovery/persistence. Tracker-based .torrent only, no magnet yet. Native source written, not Android-compiled. Source authorization remains user's responsibility; no tracker catalogue integrated.

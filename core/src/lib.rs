@@ -5,6 +5,8 @@ pub mod epg;
 pub mod iptv;
 pub mod vod;
 mod android_bridge;
+#[cfg(target_os = "android")]
+mod torrent_android;
 mod catalog_wire;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Access { Unknown, Denied, Granted }
