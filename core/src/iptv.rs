@@ -16,7 +16,7 @@ impl PlaylistError {
         Self::Empty => "empty_playlist",
     }}
 }
-struct Entry { channel: Channel, url: String, tvg_id: Option<String> }
+struct Entry { channel: Channel, url: String, tvg_id: Option<String>, group: Option<String> }
 pub struct IptvPlaylist { entries: Vec<Entry> }
 
 fn split_info(info: &str) -> Option<(&str, &str)> {
@@ -75,7 +75,7 @@ impl IptvPlaylist {
         if header.len() > MAX_LINE { return Err(PlaylistError::TooLarge); }
         if header.split_whitespace().next() != Some("#EXTM3U") { return Err(PlaylistError::Invalid); }
         let mut entries = Vec::new();
-        let mut pending: Option<(String,Option<String>)> = None;
+        let mut pending: Option<(String,Option<String>,Option<String>)> = None;
         for line in lines {
             if line.len() > MAX_LINE { return Err(PlaylistError::TooLarge); }
             if line.starts_with("#EXT-X-") || line.starts_with("#EXTVLCOPT") || line.starts_with("#KODIPROP") {
@@ -87,13 +87,13 @@ impl IptvPlaylist {
                 if title.is_empty() || title.len()>1024 || title.chars().any(char::is_control) {
                     return Err(PlaylistError::Invalid);
                 }
-                pending = Some((title.to_owned(), attribute(meta,"tvg-id")));
+                pending = Some((title.to_owned(), attribute(meta,"tvg-id"),attribute(meta,"group-title")));
             } else if !line.starts_with('#') {
-                let (title,tvg_id) = pending.take().ok_or(PlaylistError::Invalid)?;
+                let (title,tvg_id,group) = pending.take().ok_or(PlaylistError::Invalid)?;
                 if entries.len() >= MAX_CHANNELS { return Err(PlaylistError::TooManyChannels); }
                 let url = validate_url(line)?;
                 let id = format!("iptv:{revision}:{}", entries.len());
-                entries.push(Entry { channel:Channel { id,title }, url, tvg_id });
+                entries.push(Entry { channel:Channel { id,title }, url, tvg_id, group });
             }
         }
         if pending.is_some() { return Err(PlaylistError::Invalid); }
@@ -115,6 +115,7 @@ impl IptvPlaylist {
     }
 }
 impl Provider for IptvPlaylist {
+    fn channel_group(&self,id:&str)->Option<&str>{self.entries.iter().find(|e|e.channel.id==id).and_then(|e|e.group.as_deref())}
     fn channels(&self)->Result<Vec<Channel>,ProviderError>{Ok(self.entries.iter().map(|e|e.channel.clone()).collect())}
     fn series_page(&self,_:&str,_:Option<&str>)->Result<SeriesPage,ProviderError>{Err(ProviderError::NotConfigured)}
     fn episodes(&self,_:&str)->Result<Vec<Episode>,ProviderError>{Err(ProviderError::NotConfigured)}
@@ -131,6 +132,8 @@ mod tests {
         let c=p.channels().unwrap();
         assert_eq!(c[0].title,"Новости, мир");
         assert_eq!(p.tvg_id(&c[0].id),Some("news"));
+        assert_eq!(p.channel_group(&c[0].id),Some("A,B"));
+        assert_eq!(crate::catalog_wire::response(&p,0,"","")["items"][0]["group"],"A,B");
         assert_eq!(p.stream(&c[0].id),Some("https://example.invalid/live.m3u8?k=abc%2Fdef"));
         assert!(p.stream("iptv:8:0").is_none());
     }

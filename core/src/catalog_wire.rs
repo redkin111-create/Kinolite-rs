@@ -21,7 +21,7 @@ pub fn response(p: &dyn Provider, kind: i32, arg: &str, cursor: &str) -> Value {
     if arg.len() > MAX_QUERY || cursor.len() > MAX_CURSOR { return error("invalid_request"); }
     match kind {
         0 => match p.channels() {
-            Ok(items) if validate_channels(&items).is_ok() => json!({"status":"ok","items":items.iter().map(|c|json!({"id":c.id,"title":c.title})).collect::<Vec<_>>()}),
+            Ok(items) if validate_channels(&items).is_ok() => json!({"status":"ok","items":items.iter().map(|c|json!({"id":c.id,"title":c.title,"group":p.channel_group(&c.id).unwrap_or("")})).collect::<Vec<_>>()}),
             Ok(_) => error("invalid_response"),
             Err(e) => provider_error(e),
         },

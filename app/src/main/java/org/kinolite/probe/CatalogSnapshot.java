@@ -11,10 +11,10 @@ import java.util.List;
 /** Parse bounded snapshots. No playback addresses or account data accepted. */
 final class CatalogSnapshot {
     static final class Item {
-        final String id, title;
+        final String id, title, group;
         final int season, number;
-        Item(String id,String title,int season,int number) {
-            this.id=id; this.title=title; this.season=season; this.number=number;
+        Item(String id,String title,int season,int number,String group) {
+            this.id=id; this.title=title; this.group=group; this.season=season; this.number=number;
         }
     }
     final String status, nextCursor;
@@ -45,7 +45,9 @@ final class CatalogSnapshot {
                 int season=kind==NativeCore.EPISODES?row.getInt("season"):0;
                 int number=kind==NativeCore.EPISODES?row.getInt("number"):0;
                 if(kind==NativeCore.EPISODES&&(season<0||number<=0)) return failure("invalid_response");
-                items.add(new Item(id,title,season,number));
+                String group=kind==NativeCore.CHANNELS?row.optString("group",""):"";
+                if(group.length()>256) return failure("invalid_response");
+                items.add(new Item(id,title,season,number,group));
             }
             String cursor=kind==NativeCore.SERIES&&!root.isNull("next_cursor")?root.optString("next_cursor",""):"";
             if(cursor.length()>2048) return failure("invalid_response");

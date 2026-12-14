@@ -18,6 +18,10 @@ public final class IptvActivity extends Activity {
     private String id;
     private boolean forceHls;
     private android.widget.Button hls;
+    private TextView guide;
+    private java.util.concurrent.Future<?> guideTask;
+    private int guideGeneration;
+    private final java.util.concurrent.ThreadPoolExecutor guideWorker=new java.util.concurrent.ThreadPoolExecutor(1,1,5,java.util.concurrent.TimeUnit.SECONDS,new java.util.concurrent.LinkedBlockingQueue<>());
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
         id=saved==null?getIntent().getStringExtra("channel_id"):saved.getString("channel_id");
@@ -28,6 +32,9 @@ public final class IptvActivity extends Activity {
         root.setBackgroundColor(Color.BLACK);
         status=new TextView(this); status.setTextColor(Color.WHITE);
         root.addView(status);
+        guideWorker.allowCoreThreadTimeOut(true);
+        guide=new TextView(this);guide.setTextColor(Color.WHITE);guide.setVisibility(android.view.View.GONE);
+        root.addView(guide);
         LinearLayout controls=new LinearLayout(this);
         android.widget.Button previous=new android.widget.Button(this); previous.setText("Предыдущий");
         previous.setOnClickListener(v->step(false));
@@ -35,7 +42,8 @@ public final class IptvActivity extends Activity {
         next.setOnClickListener(v->step(true));
         hls=new android.widget.Button(this); updateHlsLabel();
         hls.setOnClickListener(v->{forceHls=!forceHls; updateHlsLabel(); open();});
-        controls.addView(previous); controls.addView(next); controls.addView(hls); root.addView(controls);
+        android.widget.Button epg=new android.widget.Button(this); epg.setText("Программа"); epg.setOnClickListener(v->showGuide());
+        controls.addView(previous); controls.addView(next); controls.addView(hls); controls.addView(epg);root.addView(controls);
         surface=new PlayerView(this);
         surface.setUseController(true); surface.setFocusable(true);
         root.addView(surface,new LinearLayout.LayoutParams(-1,0,1));
@@ -48,7 +56,20 @@ public final class IptvActivity extends Activity {
     private void step(boolean forward) {
         String next=NativeCore.adjacent(id,forward);
         if(next==null) { status.setText("Список изменился. Вернитесь к каналам."); return; }
-        id=next; forceHls=false; updateHlsLabel(); open();
+        cancelGuide();id=next; forceHls=false; updateHlsLabel(); open();
+    }
+    private void cancelGuide() {
+        ++guideGeneration;
+        if(guideTask!=null) {guideTask.cancel(true);guideTask=null;}
+        guideWorker.purge();guide.setVisibility(android.view.View.GONE);
+    }
+    private void showGuide() {
+        cancelGuide();int request=guideGeneration;String selected=id;
+        guide.setVisibility(android.view.View.VISIBLE);guide.setText("Загрузка…");
+        guideTask=guideWorker.submit(()->{
+            String result=XmltvSource.describe(getApplicationContext(),selected);
+            runOnUiThread(()->{if(!isDestroyed()&&request==guideGeneration) guide.setText(result);});
+        });
     }
     private void updateHlsLabel() { hls.setText(forceHls?"HLS: принудительно":"Формат: авто"); }
     private void open() {
@@ -79,6 +100,7 @@ public final class IptvActivity extends Activity {
     private void release() {
         if(player!=null) { SinglePlayer old=player; player=null; old.close(); }
     }
-    @Override protected void onPause() { try { release(); } finally { super.onPause(); } }
+    @Override protected void onPause() { try { cancelGuide();release(); } finally { super.onPause(); } }
+    @Override protected void onDestroy() {guideWorker.shutdownNow();super.onDestroy();}
     @Override protected void onStop() { try { release(); } finally { super.onStop(); } }
 }

@@ -8,7 +8,7 @@ final class NativeCore {
     private static boolean load() {
         try {
             System.loadLibrary("kinolite_core");
-            return abiVersion() == 5;
+            return abiVersion() == 6;
         } catch (LinkageError | SecurityException error) { return false; }
     }
     static String catalog(int section, String arg, String cursor) {
@@ -40,6 +40,11 @@ final class NativeCore {
         try { return adjacentIptv(id,forward?1:0); }
         catch(LinkageError|RuntimeException e) { return null; }
     }
+    static String guideId(String id) {
+        if(!READY||id==null) return null;
+        try { return tvgId(id); } catch(LinkageError|RuntimeException e) { return null; }
+    }
+    private static native String tvgId(String id);
     private static native String validateM3u(byte[] bytes);
     private static native int clearM3u();
     private static native String adjacentIptv(String id,int forward);

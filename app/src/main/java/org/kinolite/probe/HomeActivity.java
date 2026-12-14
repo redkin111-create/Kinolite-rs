@@ -42,7 +42,10 @@ public final class HomeActivity extends Activity {
     private Button more;
     private Button importM3u;
     private boolean importing;
-    private static final int PICK_M3U=201;
+    private static final int PICK_M3U=201, PICK_XMLTV=202;
+    private Button groupButton;
+    private String selectedGroup=null;
+    private final ArrayList<CatalogSnapshot.Item> visibleItems=new ArrayList<>();
 
     private Button backToSeries;
     private final ThreadPoolExecutor worker=new ThreadPoolExecutor(1,1,10,TimeUnit.SECONDS,new LinkedBlockingQueue<>());
@@ -105,6 +108,9 @@ public final class HomeActivity extends Activity {
         importM3u=tab("Источник IPTV",NativeCore.CHANNELS);
         importM3u.setOnClickListener(v -> sourceMenu());
         panel.addView(importM3u);
+        groupButton=tab("Все группы",NativeCore.CHANNELS);
+        groupButton.setOnClickListener(v->chooseGroup());
+        panel.addView(groupButton);
         guide=label("",14,Color.LTGRAY);
         guide.setVisibility(View.GONE);
         panel.addView(guide);
@@ -123,8 +129,8 @@ public final class HomeActivity extends Activity {
         panel.addView(backToSeries);
         list=new ListView(this); list.setChoiceMode(ListView.CHOICE_MODE_SINGLE);
         list.setOnItemClickListener((parent,view,position,id)-> {
-            if(importing||position<0||position>=snapshot.items.size()) return;
-            CatalogSnapshot.Item item=snapshot.items.get(position);
+            if(importing||position<0||position>=visibleItems.size()) return;
+            CatalogSnapshot.Item item=visibleItems.get(position);
             if(section==NativeCore.SERIES && seriesId.isEmpty()) {
                 seriesId=item.id;  load(NativeCore.EPISODES,seriesId,"");
             } else {
@@ -134,6 +140,10 @@ public final class HomeActivity extends Activity {
                     startActivity(play);
                 } else status.setText("Подключите сервер медиатеки.");
             }
+        });
+        list.setOnItemLongClickListener((parent,view,position,id)->{
+            if(section!=NativeCore.CHANNELS||importing||position<0||position>=visibleItems.size()) return false;
+            loadGuide(visibleItems.get(position).id); return true;
         });
         panel.addView(list,new LinearLayout.LayoutParams(-1,0,1));
         more=tab("Следующая страница",NativeCore.SERIES);
@@ -169,11 +179,12 @@ public final class HomeActivity extends Activity {
         if(pending!=null) pending.cancel(true);
         worker.purge();
         importM3u.setVisibility(kind==NativeCore.CHANNELS?View.VISIBLE:View.GONE);
+        groupButton.setVisibility(View.GONE);
         search.setVisibility(kind==NativeCore.SERIES?View.VISIBLE:View.GONE);
         backToSeries.setVisibility(kind==NativeCore.EPISODES?View.VISIBLE:View.GONE);
         more.setVisibility(View.GONE);
         snapshot=CatalogSnapshot.failure("loading");
-        list.setAdapter(null);
+        visibleItems.clear(); list.setAdapter(null);
         status.setText("Загрузка…");
         pending=worker.submit(()-> {
             String restore=kind==NativeCore.CHANNELS?IptvSources.restore(getApplicationContext()):"ok";
@@ -182,25 +193,57 @@ public final class HomeActivity extends Activity {
             runOnUiThread(()->{
                 if(!started||isDestroyed()||request!=generation) return;
                 snapshot=data;
-                ArrayList<String> labels=new ArrayList<>(data.items.size());
-                for(CatalogSnapshot.Item item:data.items) {
-                    labels.add(kind==NativeCore.EPISODES?"Сезон "+item.season+" • Серия "+item.number+" — "+item.title:item.title);
+                if(kind==NativeCore.CHANNELS) {
+                    if(selectedGroup!=null && data.items.stream().noneMatch(i->selectedGroup.equals(i.group))) selectedGroup=null;
+                    groupButton.setVisibility(data.items.stream().anyMatch(i->!i.group.isEmpty())?View.VISIBLE:View.GONE);
                 }
-                list.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_list_item_activated_1,labels));
+                renderRows(kind);
                 status.setText(message(data));
                 more.setVisibility(kind==NativeCore.SERIES&&!data.nextCursor.isEmpty()?View.VISIBLE:View.GONE);
             });
         });
     }
 
+    private void renderRows(int kind) {
+        visibleItems.clear();
+        ArrayList<String> labels=new ArrayList<>();
+        for(CatalogSnapshot.Item item:snapshot.items) {
+            if(kind==NativeCore.CHANNELS&&selectedGroup!=null&&!selectedGroup.equals(item.group)) continue;
+            visibleItems.add(item);
+            labels.add(kind==NativeCore.EPISODES?"Сезон "+item.season+" • Серия "+item.number+" — "+item.title:item.title);
+        }
+        groupButton.setText(selectedGroup==null?"Все группы":selectedGroup.isEmpty()?"Без группы":selectedGroup);
+        list.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_list_item_activated_1,labels));
+    }
+    private void chooseGroup() {
+        if(importing||section!=NativeCore.CHANNELS) return;
+        ArrayList<String> keys=new ArrayList<>();
+        for(CatalogSnapshot.Item item:snapshot.items) if(!keys.contains(item.group)) keys.add(item.group);
+        ArrayList<String> labels=new ArrayList<>();labels.add("Все группы");
+        for(String key:keys) labels.add(key.isEmpty()?"Без группы":key);
+        new android.app.AlertDialog.Builder(this).setTitle("Группы телеканалов")
+            .setItems(labels.toArray(new String[0]),(d,w)->{
+                if(section!=NativeCore.CHANNELS||importing) return;
+                selectedGroup=w==0?null:keys.get(w-1);clearGuide();renderRows(NativeCore.CHANNELS);
+            }).show();
+    }
+    private void pickXmltv() {
+        Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*"); intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        try {startActivityForResult(intent,PICK_XMLTV);}
+        catch(android.content.ActivityNotFoundException e) {status.setText("На устройстве нет выбора файлов.");}
+    }
     private void sourceMenu() {
         if(importing) return;
         new android.app.AlertDialog.Builder(this).setTitle("Источник IPTV")
-            .setItems(new String[]{"Импорт файла M3U","Добавить HTTPS-ссылку","Обновить по ссылке","Удалить источник"},
+            .setItems(new String[]{"Импорт файла M3U","Добавить HTTPS-ссылку","Обновить по ссылке","Удалить источник","Выбрать XMLTV-файл","Удалить XMLTV"},
                 (dialog,which)->{
                     if(which==0) pickM3u();
                     else if(which==1) pickUrl();
                     else if(which==2) runSource(()->IptvSources.refresh(getApplicationContext()));
+                    else if(which==4) pickXmltv();
+                    else if(which==5) runSource(()->XmltvSource.clear(getApplicationContext()));
                     else new android.app.AlertDialog.Builder(this).setTitle("Удалить сохранённый источник?")
                         .setNegativeButton("Отмена",null).setPositiveButton("Удалить",
                             (d,w)->runSource(()->IptvSources.clear(getApplicationContext()))).show();
@@ -235,6 +278,10 @@ public final class HomeActivity extends Activity {
     }
     @Override protected void onActivityResult(int request,int result,Intent data) {
         super.onActivityResult(request,result,data);
+        if(request==PICK_XMLTV&&result==RESULT_OK&&data!=null&&data.getData()!=null) {
+            android.net.Uri selected=data.getData();
+            runSource(()->XmltvSource.select(getApplicationContext(),selected)); return;
+        }
         if(request!=PICK_M3U || result!=RESULT_OK || data==null || data.getData()==null || importing) return;
         android.net.Uri uri=data.getData();
         if(!"content".equals(uri.getScheme())) return;
@@ -285,7 +332,7 @@ public final class HomeActivity extends Activity {
         guide.setVisibility(View.VISIBLE);
         guide.setText("Загрузка программы передач…");
         guidePending=worker.submit(()-> {
-            String result=GuideSnapshot.describe(NativeCore.catalog(NativeCore.GUIDE,channelId,Long.toString(System.currentTimeMillis()/1000)));
+            String result=XmltvSource.describe(getApplicationContext(),channelId);
             runOnUiThread(()->{
                 if(started&&!isDestroyed()&&request==guideGeneration&&section==NativeCore.CHANNELS) guide.setText(result);
             });

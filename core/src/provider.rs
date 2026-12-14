@@ -10,6 +10,7 @@ pub enum ProviderError { NotConfigured, SignInRequired, AccessDenied, Network, U
 /// A DRM device test is not a subscription check.
 pub trait Provider {
     fn channels(&self) -> Result<Vec<Channel>,ProviderError>;
+    fn channel_group(&self,_id:&str)->Option<&str>{None}
     fn series_page(&self, query: &str, cursor: Option<&str>) -> Result<SeriesPage,ProviderError>;
     fn episodes(&self, series_id:&str) -> Result<Vec<Episode>,ProviderError>;
     /// Optional, bounded guide for one channel at a time.

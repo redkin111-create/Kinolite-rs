@@ -14,7 +14,7 @@ static REVISION: AtomicU64 = AtomicU64::new(1);
 #[no_mangle]
 pub extern "system" fn Java_org_kinolite_probe_NativeCore_abiVersion(
     _env: JNIEnv, _class: JClass,
-) -> jint { 5 }
+) -> jint { 6 }
 
 #[cfg(target_os = "android")]
 #[no_mangle]
@@ -119,6 +119,21 @@ pub extern "system" fn Java_org_kinolite_probe_NativeCore_adjacentIptv(
         let state=IPTV.lock().ok()?;
         let next=state.as_ref()?.adjacent(&id,forward!=0)?;
         env.new_string(next).ok().map(|s|s.into_raw())
+    }));
+    match result { Ok(Some(v))=>v, _=>ptr::null_mut() }
+}
+
+#[cfg(target_os = "android")]
+#[no_mangle]
+pub extern "system" fn Java_org_kinolite_probe_NativeCore_tvgId(
+    mut env: JNIEnv, _class: JClass, id: JString,
+) -> jstring {
+    let result=std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let id:String=env.get_string(&id).ok()?.into();
+        if id.len()>256 { return None; }
+        let state=IPTV.lock().ok()?;
+        let key=state.as_ref()?.tvg_id(&id)?;
+        env.new_string(key).ok().map(|s|s.into_raw())
     }));
     match result { Ok(Some(v))=>v, _=>ptr::null_mut() }
 }
