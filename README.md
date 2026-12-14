@@ -26,3 +26,5 @@ GitHub Actions — только ручной workflow_dispatch. Эмулятор
 0.7.3 (WRITTEN, not built): встроенный файл 123 каналов, логотипы по tvg-id, вкладки Фильмы/Сериалы, экспериментальный открытый каталог WikiFlix/Commons. Предыдущий пользовательский IPTV сохранён. Источник фильмов требует проверки live API/Media3; полный современный русский каталог не подтверждён.
 
 0.7.4 (WRITTEN, not built): Android torrent playback for user-selected authorized .torrent files via librqbit/JNI and Media3 DataSource. 2 GiB whole-torrent cap, one foreground session, no background seeding. Real Android playback, cache cleanup and ARM builds remain to verify; no built-in torrent index or magnet support yet.
+
+Torrent catalogue first provider: Internet Archive, explicitly open-license metadata only, Russian-language filter and manual descriptor selection. Live index availability and playback are not yet verified.

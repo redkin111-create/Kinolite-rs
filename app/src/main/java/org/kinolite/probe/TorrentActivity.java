@@ -32,7 +32,7 @@ import org.json.JSONObject;
 /** Explicit foreground-only torrent playback; never starts a download on launch. */
 @androidx.annotation.OptIn(markerClass=androidx.media3.common.util.UnstableApi.class)
 public final class TorrentActivity extends Activity {
-    private static final int PICK=720,MAX_META=1024*1024;
+    private static final int PICK=720,PICK_ARCHIVE=721,MAX_META=1024*1024;
     private static final long MAX_SIZE=2L*1024*1024*1024;
     private final Handler ui=new Handler(Looper.getMainLooper());
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
@@ -44,7 +44,7 @@ public final class TorrentActivity extends Activity {
     private PlayerView surface;
     private LinearLayout panel,top;
     private TextView status,title;
-    private Button pick;
+    private Button pick,catalog;
     private AlertDialog choice;
     private final Runnable poll=new Runnable(){public void run(){pollStatus();}};
     @Override public void onCreate(Bundle state){
@@ -59,6 +59,8 @@ public final class TorrentActivity extends Activity {
         status=TvUi.label(this,"Выберите .torrent с видео, которое вы вправе распространять.\nДо 2 ГиБ на раздачу. BitTorrent может отдавать фрагменты другим участникам.",15,Color.WHITE);
         status.setGravity(Gravity.CENTER);status.setPadding(0,dp(10),0,dp(10));panel.addView(status,new LinearLayout.LayoutParams(-1,-2));
         pick=TvUi.button(this,"Открыть .torrent");pick.setOnClickListener(v->chooseDescriptor());panel.addView(pick,new LinearLayout.LayoutParams(dp(220),dp(48)));
+        catalog=TvUi.button(this,"Поиск раздач");catalog.setOnClickListener(v->{if(session==0&&input==null)startActivityForResult(new Intent(this,TorrentCatalogActivity.class),PICK_ARCHIVE);});
+        panel.addView(catalog,new LinearLayout.LayoutParams(dp(220),dp(44)));
         Button back=TvUi.button(this,"Назад");back.setOnClickListener(v->finish());panel.addView(back,new LinearLayout.LayoutParams(dp(220),dp(44)));
         root.addView(panel,new FrameLayout.LayoutParams(-1,-1));SafeInsets.apply(panel);
         top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);top.setBackgroundColor(0xe611171d);top.setPadding(dp(10),0,dp(10),0);
@@ -82,18 +84,25 @@ public final class TorrentActivity extends Activity {
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
-        if(request!=PICK||result!=RESULT_OK||data==null||data.getData()==null||session!=0)return;
+        if(result!=RESULT_OK||data==null||session!=0||input!=null)return;
+        if(request==PICK_ARCHIVE){
+            String id=data.getStringExtra("archive_id");if(ArchiveTorrentIndex.idValid(id))readDescriptor(()->ArchiveTorrentIndex.descriptor(id),"Проверка источника и загрузка .torrent…");return;
+        }
+        if(request!=PICK||data.getData()==null)return;
         Uri uri=data.getData();if(!"content".equals(uri.getScheme()))return;
-        int token=++generation;pick.setEnabled(false);status.setText("Чтение файла…");
+        readDescriptor(()->{try(InputStream in=getContentResolver().openInputStream(uri)){return PlaylistInput.read(in,MAX_META,0);}},"Чтение файла…");
+    }
+    private interface DescriptorInput{byte[] read()throws Exception;}
+    private void readDescriptor(DescriptorInput source,String message){
+        int token=++generation;pick.setEnabled(false);catalog.setEnabled(false);status.setText(message);
         input=worker.submit(()->{
             byte[] bytes=null;
-            try(InputStream in=getContentResolver().openInputStream(uri)){bytes=PlaylistInput.read(in,MAX_META,0);}
-            catch(Exception ignored){}
+            try{bytes=source.read();}catch(Exception ignored){}
             byte[] descriptor=bytes;
             runOnUiThread(()->{
                 if(token!=generation||isDestroyed()||isFinishing())return;
                 input=null;
-                if(descriptor==null||descriptor.length==0){fail("Не удалось прочитать .torrent. Максимум 1 МиБ.");return;}
+                if(descriptor==null||descriptor.length==0){fail("Не удалось получить разрешённый .torrent. Проверьте источник. Максимум 1 МиБ.");return;}
                 try{session=TorrentNative.begin(descriptor,new File(getCacheDir(),"torrent-v1").getAbsolutePath());}
                 catch(LinkageError|RuntimeException e){session=0;}
                 if(session<=0){fail("Движок недоступен или предыдущая сессия ещё очищается.");return;}
@@ -179,7 +188,7 @@ public final class TorrentActivity extends Activity {
         if(Build.VERSION.SDK_INT>=30){
             getWindow().setDecorFitsSystemWindows(true);WindowInsetsController c=getWindow().getInsetsController();if(c!=null)c.show(WindowInsets.Type.systemBars());
         }else getWindow().getDecorView().setSystemUiVisibility(0);
-        status.setText(msg);pick.setEnabled(true);pick.requestFocus();
+        status.setText(msg);pick.setEnabled(true);catalog.setEnabled(true);pick.requestFocus();
     }
     @Override public void onWindowFocusChanged(boolean focus){super.onWindowFocusChanged(focus);if(focus&&playing)immersive();}
     @Override protected void onResume(){super.onResume();active=true;}
