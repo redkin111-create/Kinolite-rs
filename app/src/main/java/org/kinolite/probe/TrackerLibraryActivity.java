@@ -123,8 +123,8 @@ public final class TrackerLibraryActivity extends Activity {
                 if(!active)return;
                 for(int i=0;i<grid.getChildCount();i++){
                     View child=grid.getChildAt(i);
-                    if(k.equals(child.getTag(android.R.id.custom))&&child.getTag() instanceof View[]){
-                        ImageView image=(ImageView)((View[])child.getTag())[0];
+                    if(child.getTag() instanceof Object[]&&((Object[])child.getTag()).length==5&&k.equals(((Object[])child.getTag())[4])){
+                        ImageView image=(ImageView)((Object[])child.getTag())[0];
                         ArtworkLoader.bind(image,result==null?"":result.poster);
                     }
                 }
@@ -144,8 +144,8 @@ public final class TrackerLibraryActivity extends Activity {
         adapter=new ArrayAdapter<TrackerLibrary.Work>(this,0,new ArrayList<>(works)){
             @Override public View getView(int pos,View recycled,ViewGroup parent){
                 LinearLayout card;ImageView image;TextView fallback,title,meta;
-                if(recycled instanceof LinearLayout&&recycled.getTag() instanceof View[]){
-                    card=(LinearLayout)recycled;View[] a=(View[])card.getTag();image=(ImageView)a[0];fallback=(TextView)a[1];title=(TextView)a[2];meta=(TextView)a[3];
+                if(recycled instanceof LinearLayout&&recycled.getTag() instanceof Object[]){
+                    card=(LinearLayout)recycled;Object[] a=(Object[])card.getTag();image=(ImageView)a[0];fallback=(TextView)a[1];title=(TextView)a[2];meta=(TextView)a[3];
                 }else{
                     card=new LinearLayout(TrackerLibraryActivity.this);card.setOrientation(LinearLayout.VERTICAL);card.setPadding(dp(5),dp(5),dp(5),dp(5));card.setBackground(TvUi.shape(TrackerLibraryActivity.this,TvUi.PANEL,Color.TRANSPARENT));card.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
                     FrameLayout cover=new FrameLayout(TrackerLibraryActivity.this);cover.setBackground(TvUi.shape(TrackerLibraryActivity.this,TvUi.SURFACE,Color.TRANSPARENT));cover.setClipToOutline(true);
@@ -153,9 +153,9 @@ public final class TrackerLibraryActivity extends Activity {
                     image=new ImageView(TrackerLibraryActivity.this);image.setScaleType(ImageView.ScaleType.CENTER_CROP);cover.addView(image,new FrameLayout.LayoutParams(-1,-1));
                     card.addView(cover,new LinearLayout.LayoutParams(-1,dp(164)));
                     title=TvUi.label(TrackerLibraryActivity.this,"",15,Color.WHITE);title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);title.setMaxLines(2);title.setEllipsize(TextUtils.TruncateAt.END);title.setPadding(dp(4),dp(6),dp(4),0);card.addView(title,new LinearLayout.LayoutParams(-1,dp(46)));
-                    meta=TvUi.label(TrackerLibraryActivity.this,"",12,TvUi.MUTED);meta.setMaxLines(2);meta.setPadding(dp(4),0,dp(4),dp(3));card.addView(meta,new LinearLayout.LayoutParams(-1,dp(36)));card.setTag(new View[]{image,fallback,title,meta});
+                    meta=TvUi.label(TrackerLibraryActivity.this,"",12,TvUi.MUTED);meta.setMaxLines(2);meta.setPadding(dp(4),0,dp(4),dp(3));card.addView(meta,new LinearLayout.LayoutParams(-1,dp(36)));card.setTag(new Object[]{image,fallback,title,meta,null});
                 }
-                TrackerLibrary.Work w=getItem(pos);String key=w.first.key();card.setTag(android.R.id.custom,key);
+                TrackerLibrary.Work w=getItem(pos);String key=w.first.key();((Object[])card.getTag())[4]=key;
                 fallback.setText(w.first.title);title.setText((favorites.contains(key)?"★ ":"")+w.first.title+(w.first.year.isEmpty()?"":" ("+w.first.year+")"));
                 meta.setText(archive(w)!=null?"Открытая раздача":w.sources()+"\n"+w.releases.size()+" вар. "+(w.seedCount()<0?"":" / "+w.seedCount()+" сидов"));
                 MovieMetadata.Entry m=metadata.get(key);ArtworkLoader.bind(image,m==null?"":m.poster);requestMeta(w);return card;
