@@ -16,15 +16,25 @@ public final class IptvActivity extends Activity {
     private PlayerView surface;
     private TextView status;
     private String id;
+    private boolean forceHls;
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
-        id=getIntent().getStringExtra("channel_id");
+        id=saved==null?getIntent().getStringExtra("channel_id"):saved.getString("channel_id");
+        forceHls=saved!=null&&saved.getBoolean("force_hls");
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         LinearLayout root=new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.BLACK);
         status=new TextView(this); status.setTextColor(Color.WHITE);
         root.addView(status);
+        LinearLayout controls=new LinearLayout(this);
+        android.widget.Button previous=new android.widget.Button(this); previous.setText("Предыдущий");
+        previous.setOnClickListener(v->step(false));
+        android.widget.Button next=new android.widget.Button(this); next.setText("Следующий");
+        next.setOnClickListener(v->step(true));
+        android.widget.Button hls=new android.widget.Button(this); hls.setText("Режим HLS");
+        hls.setOnClickListener(v->{forceHls=!forceHls; open();});
+        controls.addView(previous); controls.addView(next); controls.addView(hls); root.addView(controls);
         surface=new PlayerView(this);
         surface.setUseController(true); surface.setFocusable(true);
         root.addView(surface,new LinearLayout.LayoutParams(-1,0,1));
@@ -32,18 +42,37 @@ public final class IptvActivity extends Activity {
     }
     @Override protected void onResume() {
         super.onResume();
-        if(player!=null) return;
+        if(player==null) open();
+    }
+    private void step(boolean forward) {
+        String next=NativeCore.adjacent(id,forward);
+        if(next==null) { status.setText("Список изменился. Вернитесь к каналам."); return; }
+        id=next; forceHls=false; open();
+    }
+    private void open() {
         String url=NativeCore.stream(id);
-        if(url==null) { status.setText("Канал недоступен. Импортируйте плейлист повторно."); return; }
+        if(url==null) { release(); status.setText("Канал недоступен. Вернитесь к списку каналов."); return; }
         try {
-            player=new SinglePlayer(this,surface,new SinglePlayer.Events() {
+            if(player==null) player=new SinglePlayer(this,surface,new SinglePlayer.Events() {
                 @Override public void status(String text) { status.setText(text); }
                 @Override public void ended() { status.setText("Трансляция завершена"); }
             });
-            player.open(new MediaItem.Builder().setMediaId(id).setUri(url).build(),0);
+            MediaItem.Builder item=new MediaItem.Builder().setMediaId(id).setUri(url);
+            if(forceHls) item.setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8);
+            player.open(item.build(),0);
         } catch(RuntimeException e) {
             release(); status.setText("Не удалось запустить канал");
         }
+    }
+    @Override public boolean onKeyDown(int keyCode,android.view.KeyEvent event) {
+        if(keyCode==android.view.KeyEvent.KEYCODE_CHANNEL_UP||keyCode==android.view.KeyEvent.KEYCODE_CHANNEL_DOWN) {
+            if(event.getRepeatCount()==0) step(keyCode==android.view.KeyEvent.KEYCODE_CHANNEL_UP);
+            return true;
+        }
+        return super.onKeyDown(keyCode,event);
+    }
+    @Override protected void onSaveInstanceState(Bundle out) {
+        out.putString("channel_id",id); out.putBoolean("force_hls",forceHls); super.onSaveInstanceState(out);
     }
     private void release() {
         if(player!=null) { SinglePlayer old=player; player=null; old.close(); }

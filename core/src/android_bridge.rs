@@ -14,7 +14,7 @@ static REVISION: AtomicU64 = AtomicU64::new(1);
 #[no_mangle]
 pub extern "system" fn Java_org_kinolite_probe_NativeCore_abiVersion(
     _env: JNIEnv, _class: JClass,
-) -> jint { 4 }
+) -> jint { 5 }
 
 #[cfg(target_os = "android")]
 #[no_mangle]
@@ -79,6 +79,46 @@ pub extern "system" fn Java_org_kinolite_probe_NativeCore_resolveIptv(
         let state=IPTV.lock().ok()?;
         let url=state.as_ref()?.stream(&id)?;
         env.new_string(url).ok().map(|s|s.into_raw())
+    }));
+    match result { Ok(Some(v))=>v, _=>ptr::null_mut() }
+}
+
+#[cfg(target_os = "android")]
+#[no_mangle]
+pub extern "system" fn Java_org_kinolite_probe_NativeCore_validateM3u(
+    env: JNIEnv, _class: JClass, bytes: JByteArray,
+) -> jstring {
+    let result=std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let status=if env.get_array_length(&bytes).ok()? as usize > crate::iptv::MAX_PLAYLIST_BYTES { "too_large" } else {
+            let bytes=env.convert_byte_array(&bytes).ok()?;
+            match crate::iptv::IptvPlaylist::parse(&bytes,0) {
+                Ok(_)=>"ok", Err(error)=>error.code(),
+            }
+        };
+        env.new_string(status).ok().map(|s|s.into_raw())
+    }));
+    match result { Ok(Some(v))=>v, _=>ptr::null_mut() }
+}
+
+#[cfg(target_os = "android")]
+#[no_mangle]
+pub extern "system" fn Java_org_kinolite_probe_NativeCore_clearM3u(
+    _env: JNIEnv, _class: JClass,
+) -> jint {
+    match IPTV.lock() { Ok(mut state)=>{ *state=None; 1 }, Err(_)=>0 }
+}
+
+#[cfg(target_os = "android")]
+#[no_mangle]
+pub extern "system" fn Java_org_kinolite_probe_NativeCore_adjacentIptv(
+    mut env: JNIEnv, _class: JClass, id: JString, forward: jint,
+) -> jstring {
+    let result=std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let id:String=env.get_string(&id).ok()?.into();
+        if id.len()>256 { return None; }
+        let state=IPTV.lock().ok()?;
+        let next=state.as_ref()?.adjacent(&id,forward!=0)?;
+        env.new_string(next).ok().map(|s|s.into_raw())
     }));
     match result { Ok(Some(v))=>v, _=>ptr::null_mut() }
 }

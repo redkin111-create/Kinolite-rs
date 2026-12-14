@@ -72,6 +72,7 @@ impl IptvPlaylist {
         let text = std::str::from_utf8(bytes).map_err(|_| PlaylistError::Invalid)?;
         let mut lines = text.trim_start_matches('\u{feff}').lines().map(str::trim).filter(|l| !l.is_empty());
         let header = lines.next().ok_or(PlaylistError::Empty)?;
+        if header.len() > MAX_LINE { return Err(PlaylistError::TooLarge); }
         if header.split_whitespace().next() != Some("#EXTM3U") { return Err(PlaylistError::Invalid); }
         let mut entries = Vec::new();
         let mut pending: Option<(String,Option<String>)> = None;
@@ -102,6 +103,12 @@ impl IptvPlaylist {
     /// Only resolve an explicitly selected entry from the current snapshot.
     pub fn stream(&self, id: &str) -> Option<&str> {
         self.entries.iter().find(|e| e.channel.id == id).map(|e| e.url.as_str())
+    }
+    pub fn adjacent(&self,id:&str,forward:bool)->Option<&str> {
+        let i=self.entries.iter().position(|e|e.channel.id==id)?;
+        let n=self.entries.len();
+        let next=if forward { (i+1)%n } else { (i+n-1)%n };
+        Some(self.entries[next].channel.id.as_str())
     }
     pub fn tvg_id(&self,id:&str)->Option<&str> {
         self.entries.iter().find(|e| e.channel.id == id).and_then(|e| e.tvg_id.as_deref())
@@ -142,6 +149,13 @@ mod tests {
         for s in ["#EXTM3U","#EXTM3U\n#EXTINF:-1,X","#EXTM3U\nhttps://example.invalid/x","no header","\u{feff}#EXTM3U\n#EXTINF:-1,\nhttps://example.invalid/x"] {
             assert!(parse(s).is_err());
         }
+    }
+    #[test] fn adjacent_wraps_and_rejects_stale_id() {
+        let p=parse("#EXTM3U\n#EXTINF:-1,A\nhttps://example.invalid/a\n#EXTINF:-1,B\nhttps://example.invalid/b").unwrap();
+        assert_eq!(p.adjacent("iptv:7:0",true),Some("iptv:7:1"));
+        assert_eq!(p.adjacent("iptv:7:0",false),Some("iptv:7:1"));
+        assert_eq!(p.adjacent("iptv:7:1",true),Some("iptv:7:0"));
+        assert_eq!(p.adjacent("iptv:8:0",true),None);
     }
     #[test] fn bounded_import() {
         assert_eq!(IptvPlaylist::parse(&vec![0;MAX_PLAYLIST_BYTES+1],0).err(),Some(PlaylistError::TooLarge));

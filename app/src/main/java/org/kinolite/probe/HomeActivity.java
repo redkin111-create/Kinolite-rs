@@ -43,7 +43,7 @@ public final class HomeActivity extends Activity {
     private Button importM3u;
     private boolean importing;
     private static final int PICK_M3U=201;
-    private static final int MAX_M3U=1024*1024;
+
     private Button backToSeries;
     private final ThreadPoolExecutor worker=new ThreadPoolExecutor(1,1,10,TimeUnit.SECONDS,new LinkedBlockingQueue<>());
     private boolean started;
@@ -102,8 +102,8 @@ public final class HomeActivity extends Activity {
         status.setGravity(Gravity.CENTER);
         panel.addView(heading);
         panel.addView(status);
-        importM3u=tab("Импорт M3U",NativeCore.CHANNELS);
-        importM3u.setOnClickListener(v -> pickM3u());
+        importM3u=tab("Источник IPTV",NativeCore.CHANNELS);
+        importM3u.setOnClickListener(v -> sourceMenu());
         panel.addView(importM3u);
         guide=label("",14,Color.LTGRAY);
         guide.setVisibility(View.GONE);
@@ -123,7 +123,7 @@ public final class HomeActivity extends Activity {
         panel.addView(backToSeries);
         list=new ListView(this); list.setChoiceMode(ListView.CHOICE_MODE_SINGLE);
         list.setOnItemClickListener((parent,view,position,id)-> {
-            if(position<0||position>=snapshot.items.size()) return;
+            if(importing||position<0||position>=snapshot.items.size()) return;
             CatalogSnapshot.Item item=snapshot.items.get(position);
             if(section==NativeCore.SERIES && seriesId.isEmpty()) {
                 seriesId=item.id;  load(NativeCore.EPISODES,seriesId,"");
@@ -176,7 +176,9 @@ public final class HomeActivity extends Activity {
         list.setAdapter(null);
         status.setText("Загрузка…");
         pending=worker.submit(()-> {
-            CatalogSnapshot data=CatalogSnapshot.parse(NativeCore.catalog(kind,arg,page),kind);
+            String restore=kind==NativeCore.CHANNELS?IptvSources.restore(getApplicationContext()):"ok";
+            CatalogSnapshot data=kind==NativeCore.CHANNELS && !"ok".equals(restore) && !"not_configured".equals(restore)
+                ?CatalogSnapshot.failure(restore):CatalogSnapshot.parse(NativeCore.catalog(kind,arg,page),kind);
             runOnUiThread(()->{
                 if(!started||isDestroyed()||request!=generation) return;
                 snapshot=data;
@@ -191,10 +193,37 @@ public final class HomeActivity extends Activity {
         });
     }
 
+    private void sourceMenu() {
+        if(importing) return;
+        new android.app.AlertDialog.Builder(this).setTitle("Источник IPTV")
+            .setItems(new String[]{"Импорт файла M3U","Добавить HTTPS-ссылку","Обновить по ссылке","Удалить источник"},
+                (dialog,which)->{
+                    if(which==0) pickM3u();
+                    else if(which==1) pickUrl();
+                    else if(which==2) runSource(()->IptvSources.refresh(getApplicationContext()));
+                    else new android.app.AlertDialog.Builder(this).setTitle("Удалить сохранённый источник?")
+                        .setNegativeButton("Отмена",null).setPositiveButton("Удалить",
+                            (d,w)->runSource(()->IptvSources.clear(getApplicationContext()))).show();
+                }).show();
+    }
+    private void pickUrl() {
+        EditText url=new EditText(this); url.setSingleLine(true);
+        url.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI
+            |android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        url.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(4096)});
+        url.setHint("https://…");
+        new android.app.AlertDialog.Builder(this).setTitle("Ссылка на ваш M3U")
+            .setMessage("Используйте разрешённый источник. Ссылка и список будут сохранены в зашифрованном виде.")
+            .setView(url).setNegativeButton("Отмена",null)
+            .setPositiveButton("Загрузить",(d,w)->{
+                String value=url.getText().toString().trim(); url.setText("");
+                runSource(()->IptvSources.importUrl(getApplicationContext(),value));
+            }).show();
+    }
     private void pickM3u() {
         if(importing) return;
         new android.app.AlertDialog.Builder(this).setTitle("Импорт M3U")
-            .setMessage("Выберите плейлист, который вы вправе использовать. Поддерживаются HTTPS-потоки. Плейлист хранится только до завершения процесса.")
+            .setMessage("Выберите плейлист, который вы вправе использовать. Поддерживаются HTTPS-потоки. Список будет сохранён в зашифрованном виде.")
             .setNegativeButton("Отмена",null)
             .setPositiveButton("Выбрать файл",(dialog,which)->{
                 Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);
@@ -209,32 +238,20 @@ public final class HomeActivity extends Activity {
         if(request!=PICK_M3U || result!=RESULT_OK || data==null || data.getData()==null || importing) return;
         android.net.Uri uri=data.getData();
         if(!"content".equals(uri.getScheme())) return;
+        runSource(()->IptvSources.importFile(getApplicationContext(),uri));
+    }
+    private void runSource(java.util.function.Supplier<String> action) {
+        if(importing||isDestroyed()) return;
         importing=true; importM3u.setEnabled(false);
+        list.setEnabled(false);
         worker.submit(()->{
-            String outcome;
-            try(java.io.InputStream input=getContentResolver().openInputStream(uri);
-                java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream()) {
-                if(input==null) throw new java.io.IOException();
-                byte[] buffer=new byte[8192];
-                int count;
-                while((count=input.read(buffer))!=-1) {
-                    if(count==0) throw new java.io.IOException();
-                    if(out.size()>MAX_M3U-count) throw new IllegalArgumentException();
-                    out.write(buffer,0,count);
-                }
-                outcome=NativeCore.importPlaylist(out.toByteArray());
-            } catch(IllegalArgumentException e) { outcome="too_large"; }
-              catch(java.io.IOException | SecurityException e) { outcome="read_error"; }
-            final String resultCode=outcome;
+            final String resultCode=action.get();
             runOnUiThread(()->{
                 if(isDestroyed()) return;
-                importing=false; importM3u.setEnabled(true);
-                if("ok".equals(resultCode)) {
-                    if(started && section==NativeCore.CHANNELS) showSection(NativeCore.CHANNELS);
-                    android.widget.Toast.makeText(this,"Плейлист импортирован",android.widget.Toast.LENGTH_SHORT).show();
-                } else {
-                    android.widget.Toast.makeText(this,importError(resultCode),android.widget.Toast.LENGTH_LONG).show();
-                }
+                importing=false; importM3u.setEnabled(true); list.setEnabled(true);
+                if(started&&section==NativeCore.CHANNELS) showSection(NativeCore.CHANNELS);
+                android.widget.Toast.makeText(this,"ok".equals(resultCode)?"Источник обновлён":importError(resultCode),
+                    android.widget.Toast.LENGTH_LONG).show();
             });
         });
     }
@@ -245,6 +262,11 @@ public final class HomeActivity extends Activity {
             case "unsupported_playlist": return "Нужен список HTTPS-каналов без дополнительных команд.";
             case "empty_playlist": return "В плейлисте нет каналов.";
             case "read_error": return "Не удалось прочитать файл.";
+            case "storage_error": return "Ошибка защищённого хранения. Проверьте источник.";
+            case "invalid_url": return "Нужна корректная HTTPS-ссылка.";
+            case "network": return "Не удалось загрузить список. Редиректы не поддерживаются.";
+            case "no_remote_source": return "Источник — файл. Импортируйте новую версию вручную.";
+            case "cancelled": return "Операция отменена.";
             case "native_error": return "Ядро Rust недоступно.";
             default: return "Некорректный M3U. Предыдущий список сохранён.";
         }
@@ -273,7 +295,8 @@ public final class HomeActivity extends Activity {
     private String message(CatalogSnapshot data) {
         switch(data.status) {
             case "ok": return data.items.isEmpty()?"Ничего не найдено.":"";
-            case "not_configured": return section==NativeCore.CHANNELS?"Импортируйте свой M3U-плейлист.":"Сервер медиатеки ещё не подключён.";
+            case "not_configured": return section==NativeCore.CHANNELS?"Добавьте M3U-файл или HTTPS-ссылку.":"Сервер медиатеки ещё не подключён.";
+            case "storage_error": return "Не удалось восстановить источник. Добавьте новый или удалите сохранённый.";
             case "sign_in_required": return "Требуется вход.";
             case "access_denied": return "Доступ не предоставлен.";
             case "network": return "Ошибка сети. Выберите раздел повторно.";
