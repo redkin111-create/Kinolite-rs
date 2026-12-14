@@ -1,6 +1,6 @@
 # План KinoLite RS — независимый медиаклиент
 
-## Актуальный статус: 0.7.2 (WRITTEN, новая сборка не запускалась)
+## Актуальный статус: 0.7.2 (ACCEPTANCE REQUESTED, результаты отдельно)
 С 2026-12-14 по решению владельца интеграция Кинопоиска прекращена. Цель: лёгкий Android TV клиент для ТВ, фильмов и сериалов. Rust + Java/Media3; только источники, которые пользователь вправе использовать. Старый план сохранён в docs/archive/kinopoisk-plan.md как история, не очередь работ.
 
 | Этап | Статус | Критерий |
@@ -11,7 +11,7 @@
 | 3 XMLTV | WRITTEN / PARTIAL | Локальный XMLTV через SAF, tvg-id, потоковый now/next по запросу, лимит 16 МиБ, без фоновой сети; XmltvWindow 14/14 host PASS; Android-парсер не проверен. URL/gzip и индекс остаются |
 | 4 Torrent VOD | PARTIAL / WRITTEN / SOURCE GAP | Автономный Rust torrent engine + индекс разрешенных раздач + русские метаданные; контракт Rust, отдельный read/seek spike и экспериментальный Java DataSource написаны; host range 17/17 PASS; seed, JNI и сборка остаются. [План](docs/torrent-vod-plan.md) |
 | 5 UI | DESIGN | Нативный TV каталог с постерами, поиском, жанрами, подробностями, сезонами, вариантами просмотра, историей и избранным. [UX/план](docs/torrent-vod-plan.md) |
-| 6 Приёмка | NOT RUN | Одна общая сборка после завершения этапа, ARM32/ARM64, физический телефон/ТВ, D-pad, PSS, первый кадр, час просмотра, сохранение позиции |
+| 6 Приёмка | REQUESTED | Одна общая сборка после завершения этапа, ARM32/ARM64, физический телефон/ТВ, D-pad, PSS, первый кадр, час просмотра, сохранение позиции |
 | Stremio / Jellyfin | DEFERRED | Не основной путь; не требуют реализации для текущей цели |
 | Zona | OUT OF SCOPE | Не подключать |
 
@@ -61,3 +61,7 @@
 - TorrentDataSource: экспериментальный адаптер BaseDataSource/ProgressiveMediaSource, привязанный к непрозрачному URI активной сессии, без HTTP bridge и без открытия порта. Не используется в SinglePlayer, пока нет реального Reader; Android компиляция не выполнена. Backend должен отдельно обеспечивать bounded wait и немедленную отмену блокирующего JNI.
 - make_fixture.py: локально создан собственный тестовый MP4 и BEP-3 .torrent: H.264 640x360, AAC, 30 с, 3 002 699 байт, 46 pieces; ffprobe PASS. Скрипт blob 25976e4e5dcc4e39204717a2bf7ae6d81ca44a59. Локальный tracker/seed ещё не запущен, передачи по BitTorrent не было. Это тестовый материал, не каталог фильмов.
 - Следом: exact librqbit build, локальный tracker/seed, сравнение прочитанных байтов, реальный JNI Reader и cancellation, затем UI. Rust/Android SDK отсутствуют, версия APK не меняется. Actions остаются только manual; новые host проверки добавлены в будущий общий workflow. RuTracker/Rutor не подключены.
+
+## Общая приёмка по согласованию владельца
+- Workflow: Android APK/lint/ABI alignment, Rust unit + host Java, отдельная сборка librqbit и loopback peer test на собственном 30-секундном видео. Seed test сравнивает байты до/после seek и требует незавершённую загрузку после первого чтения. Реальный тест ещё не прошёл; статус фиксировать по CI.
+- APK 0.7.2 всё ещё не включает librqbit/JNI и готовый кино-каталог, только IPTV/XMLTV + экспериментальные Java-классы. Не выдавать сборку за готовность Torrent VOD. В main workflow остаётся manual; запуск на отдельной acceptance-ветке с единственным push-trigger.

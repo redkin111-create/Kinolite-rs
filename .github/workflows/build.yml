@@ -53,3 +53,15 @@ jobs:
           java -cp /tmp/kinolite-checks org.kinolite.probe.PlaylistInputTest
           java -cp /tmp/kinolite-checks org.kinolite.probe.XmltvWindowTest
           java -cp /tmp/kinolite-checks org.kinolite.probe.TorrentReadWindowTest
+  torrent-spike:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal
+      - name: Compile isolated torrent experiment
+        run: cargo +stable build --manifest-path experiments/torrent-spike/Cargo.toml
+      - name: Generate original video and verify real P2P read and seek
+        run: |
+          command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+          python3 experiments/torrent-spike/local_seed_test.py experiments/torrent-spike/target/debug/kinolite-torrent-spike
