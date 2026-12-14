@@ -58,7 +58,7 @@ async fn probe(session:&std::sync::Arc<Session>,meta:Vec<u8>,file_id:usize,dir:&
         ){bail!("unsafe file path")}
         if i==file_id {
             let name=f.filename.to_string().to_ascii_lowercase();
-            if ![".mp4",".mkv",".webm",".ts"].iter().any(|ext|name.ends_with(ext)){bail!("select a video file")}
+            if ![".mp4",".mkv",".webm",".ts"].iter().any(|ext|name.ends_with(*ext)){bail!("select a video file")}
             if f.len<2{bail!("empty file")}
             selected=Some(f.len);
         }
