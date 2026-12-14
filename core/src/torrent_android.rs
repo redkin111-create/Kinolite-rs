@@ -1,9 +1,10 @@
 //! One foreground torrent session; JNI only returns bounded metadata and read chunks.
 use anyhow::{bail, Context, Result};
+#[cfg(target_os = "android")]
 use jni::{JNIEnv, objects::{JByteArray,JClass,JString},sys::{jbyteArray,jint,jlong,jstring}};
 use librqbit::{AddTorrent,AddTorrentOptions,AddTorrentResponse,Session,SessionOptions};
 use serde_json::{json,Value};
-use std::{io::SeekFrom,path::{Path,PathBuf},ptr,sync::{Arc,Mutex,atomic::{AtomicBool,AtomicU64,Ordering},mpsc},time::Duration};
+use std::{io::SeekFrom,path::{Path,PathBuf},net::SocketAddr,sync::{Arc,Mutex,atomic::{AtomicBool,AtomicU64,Ordering},mpsc},time::Duration};
 use tokio::{io::{AsyncReadExt,AsyncSeekExt},sync::mpsc as async_mpsc,time::{sleep,timeout}};
 
 const MAX_META:usize=1024*1024;
@@ -25,7 +26,7 @@ impl Control {
     fn status(&self,value:Value){if let Ok(mut s)=self.status.lock(){*s=value}}
     fn cancelled(&self)->bool{self.cancel.load(Ordering::Acquire)}
 }
-fn get(id:jlong)->Option<Arc<Control>>{
+fn get(id:i64)->Option<Arc<Control>>{
     if id<=0{return None}
     SLOT.lock().ok()?.as_ref().filter(|c|c.id==id as u64).cloned()
 }
@@ -49,21 +50,21 @@ fn validate_dir(root:&Path)->Result<()> {
     }
     Ok(())
 }
-async fn run(c:&Control,rx:&mut async_mpsc::Receiver<Command>,meta:Vec<u8>,root:PathBuf)->Result<()>{
+async fn run(c:&Control,rx:&mut async_mpsc::Receiver<Command>,meta:Vec<u8>,root:PathBuf,fixture_peer:Option<SocketAddr>)->Result<()>{
     validate_dir(&root)?;
     let dir=tempfile::Builder::new().prefix("session-").tempdir_in(&root)?;
     let session=bounded(c,Session::new_with_opts(dir.path().to_path_buf(),SessionOptions{
         dht:None,listen:None,persistence:None,fastresume:false,
-        disable_local_service_discovery:true,peer_limit:Some(12),
+        disable_local_service_discovery:true,peer_limit:Some(12),disable_trackers:fixture_peer.is_some(),
         ..Default::default()
     })).await??;
-    let result=serve(c,rx,meta,&session,dir.path()).await;
+    let result=serve(c,rx,meta,&session,dir.path(),fixture_peer).await;
     session.stop().await;
     drop(session);
     dir.close().context("cache cleanup")?;
     result
 }
-async fn serve(c:&Control,rx:&mut async_mpsc::Receiver<Command>,meta:Vec<u8>,session:&Arc<Session>,dir:&Path)->Result<()>{
+async fn serve(c:&Control,rx:&mut async_mpsc::Receiver<Command>,meta:Vec<u8>,session:&Arc<Session>,dir:&Path,fixture_peer:Option<SocketAddr>)->Result<()>{
     let response=bounded(c,session.add_torrent(AddTorrent::from_bytes(meta.clone()),Some(AddTorrentOptions{
         list_only:true,..Default::default()
     }))).await??;
@@ -96,13 +97,13 @@ async fn serve(c:&Control,rx:&mut async_mpsc::Receiver<Command>,meta:Vec<u8>,ses
     let size=*size;
     c.status(json!({"state":"connecting"}));
     let response=bounded(c,session.add_torrent(AddTorrent::from_bytes(meta),Some(AddTorrentOptions{
-        only_files:Some(vec![selected]),peer_limit:Some(12),..Default::default()
+        only_files:Some(vec![selected]),peer_limit:Some(12),initial_peers:fixture_peer.map(|p|vec![p]),..Default::default()
     }))).await??;
     let handle=response.into_handle().context("missing handle")?;
     bounded(c,handle.wait_until_initialized()).await??;
     let mut stream=bounded(c,handle.clone().stream(selected)).await??;
     let mut position=0u64;
-    c.status(json!({"state":"ready","size":size}));
+    c.status(json!({"state":"ready","size":size,"progress":handle.stats().progress_bytes}));
     loop{
         match command(c,rx).await{
             Some(Command::Select(_))=>{},
@@ -121,6 +122,7 @@ async fn serve(c:&Control,rx:&mut async_mpsc::Receiver<Command>,meta:Vec<u8>,ses
                     buf.truncate(got);Ok::<Vec<u8>,anyhow::Error>(buf)
                 }.await;
                 if result.is_err(){position=u64::MAX;}
+                c.status(json!({"state":"ready","size":size,"progress":handle.stats().progress_bytes}));
                 let _=reply.send(result.ok());
             },
             None=>break,
@@ -128,7 +130,8 @@ async fn serve(c:&Control,rx:&mut async_mpsc::Receiver<Command>,meta:Vec<u8>,ses
     }
     Ok(())
 }
-fn start(meta:Vec<u8>,root:PathBuf)->Result<u64>{
+fn start(meta:Vec<u8>,root:PathBuf,fixture_peer:Option<SocketAddr>)->Result<u64>{
+    if fixture_peer.is_some_and(|p|!p.ip().is_loopback()){bail!("fixture peer")}
     if meta.is_empty()||meta.len()>MAX_META||!root.is_absolute(){bail!("invalid input")}
     let mut slot=SLOT.lock().map_err(|_|anyhow::anyhow!("session lock"))?;
     if slot.as_ref().is_some_and(|c|!c.finished.load(Ordering::Acquire)){bail!("session busy")}
@@ -140,7 +143,7 @@ fn start(meta:Vec<u8>,root:PathBuf)->Result<u64>{
     std::thread::Builder::new().name("kinolite-torrent".into()).spawn(move||{
         let result=std::panic::catch_unwind(std::panic::AssertUnwindSafe(||->Result<()>{
             let runtime=tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build()?;
-            runtime.block_on(run(&worker,&mut rx,meta,root))
+            runtime.block_on(run(&worker,&mut rx,meta,root,fixture_peer))
         }));
         let state=if worker.cancelled(){json!({"state":"stopped"})}else{match result{
             Ok(Ok(()))=>json!({"state":"stopped"}),
@@ -159,47 +162,101 @@ fn start(meta:Vec<u8>,root:PathBuf)->Result<u64>{
     })?;
     *slot=Some(c);Ok(id)
 }
+#[cfg(target_os = "android")]
 #[no_mangle]
 pub extern "system" fn Java_org_kinolite_probe_TorrentNative_start(mut env:JNIEnv,_:JClass,bytes:JByteArray,root:JString)->jlong{
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(||{
         if env.get_array_length(&bytes).ok()? as usize>MAX_META{return None}
         let meta=env.convert_byte_array(&bytes).ok()?;
         let root:String=env.get_string(&root).ok()?.into();
-        start(meta,PathBuf::from(root)).ok().map(|id|id as jlong)
+        start(meta,PathBuf::from(root),None).ok().map(|id|id as jlong)
     })).ok().flatten().unwrap_or(0)
 }
+#[cfg(target_os = "android")]
 #[no_mangle]
 pub extern "system" fn Java_org_kinolite_probe_TorrentNative_status(env:JNIEnv,_:JClass,id:jlong)->jstring{
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(||{
         let c=get(id)?;let s=c.status.lock().ok()?.to_string();
         env.new_string(s).ok().map(|s|s.into_raw())
-    })).ok().flatten().unwrap_or(ptr::null_mut())
+    })).ok().flatten().unwrap_or(std::ptr::null_mut())
 }
+#[cfg(target_os = "android")]
 #[no_mangle]
 pub extern "system" fn Java_org_kinolite_probe_TorrentNative_select(_:JNIEnv,_:JClass,id:jlong,index:jint)->jint{
     if index<0{return 0}
     get(id).filter(|c|!c.cancelled()&&!c.finished.load(Ordering::Acquire))
         .map_or(0,|c|if c.tx.try_send(Command::Select(index as usize)).is_ok(){1}else{0})
 }
+#[cfg(target_os = "android")]
 #[no_mangle]
 pub extern "system" fn Java_org_kinolite_probe_TorrentNative_read(env:JNIEnv,_:JClass,id:jlong,at:jlong,len:jint)->jbyteArray{
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(||{
         if at<0||len<=0||len as usize>CHUNK{return None}
-        let c=get(id)?;if c.cancelled()||c.finished.load(Ordering::Acquire){return None}
-        let (tx,rx)=mpsc::sync_channel(1);
-        c.tx.try_send(Command::Read(at as u64,len as usize,tx)).ok()?;
-        let deadline=std::time::Instant::now()+WAIT+WAIT+Duration::from_secs(1);
-        loop{
-            if c.cancelled()||std::time::Instant::now()>=deadline{return None}
-            match rx.recv_timeout(Duration::from_millis(50)){
-                Ok(Some(data))=>return env.byte_array_from_slice(&data).ok().map(|a|a.into_raw()),
-                Ok(None)|Err(mpsc::RecvTimeoutError::Disconnected)=>return None,
-                Err(mpsc::RecvTimeoutError::Timeout)=>{},
-            }
-        }
-    })).ok().flatten().unwrap_or(ptr::null_mut())
+        let data=read_chunk(id,at as u64,len as usize)?;
+        env.byte_array_from_slice(&data).ok().map(|a|a.into_raw())
+    })).ok().flatten().unwrap_or(std::ptr::null_mut())
 }
+#[cfg(target_os = "android")]
 #[no_mangle]
 pub extern "system" fn Java_org_kinolite_probe_TorrentNative_stop(_:JNIEnv,_:JClass,id:jlong){
     if let Some(c)=get(id){c.cancel.store(true,Ordering::Release);}
+}
+
+fn read_chunk(id:i64,at:u64,len:usize)->Option<Vec<u8>>{
+    if len==0||len>CHUNK{return None}
+    let c=get(id)?;if c.cancelled()||c.finished.load(Ordering::Acquire){return None}
+    let (tx,rx)=mpsc::sync_channel(1);
+    c.tx.try_send(Command::Read(at,len,tx)).ok()?;
+    let deadline=std::time::Instant::now()+WAIT+WAIT+Duration::from_secs(1);
+    loop{
+        if c.cancelled()||std::time::Instant::now()>=deadline{return None}
+        match rx.recv_timeout(Duration::from_millis(50)){
+            Ok(data)=>return data,
+            Err(mpsc::RecvTimeoutError::Disconnected)=>return None,
+            Err(mpsc::RecvTimeoutError::Timeout)=>{},
+        }
+    }
+}
+
+#[cfg(feature="torrent-host-test")]
+pub fn host_probe(meta:Vec<u8>,peer:SocketAddr,expected:Vec<u8>,file_id:usize)->Result<()>{
+    let root=tempfile::tempdir()?;
+    let id=start(meta,root.path().to_path_buf(),Some(peer))? as i64;
+    let c=get(id).context("session")?;
+    fn wait(c:&Control,wanted:&str)->Result<Value>{
+        let until=std::time::Instant::now()+Duration::from_secs(30);
+        loop{
+            let state=c.status.lock().map_err(|_|anyhow::anyhow!("status lock"))?.clone();
+            if state["state"]==wanted{return Ok(state)}
+            if state["state"]=="error"||state["state"]=="stopped"||std::time::Instant::now()>=until{bail!("state {}: {}",wanted,state)}
+            std::thread::sleep(Duration::from_millis(30));
+        }
+    }
+    let outcome=(||->Result<()>{
+        wait(&c,"choose")?;
+        c.tx.try_send(Command::Select(file_id)).map_err(|_|anyhow::anyhow!("select"))?;
+        let ready=wait(&c,"ready")?;
+        let size=ready["size"].as_u64().context("size")?;
+        if expected.len() as u64!=size{bail!("reference size")}
+        let first=read_chunk(id,0,CHUNK).context("first read")?;
+        if first.is_empty()||first.as_slice()!=&expected[..first.len()]{bail!("first mismatch")}
+        let progress=c.status.lock().map_err(|_|anyhow::anyhow!("status"))?["progress"].as_u64().context("progress")?;
+        if progress>=size{bail!("download completed before first read")}
+        let offset=size/2;
+        let second=read_chunk(id,offset,CHUNK).context("seek read")?;
+        if second.is_empty()||second.as_slice()!=&expected[offset as usize..offset as usize+second.len()]{bail!("seek mismatch")}
+        // Exercise cancellation while the selected source remains active.
+        c.cancel.store(true,Ordering::Release);
+        if read_chunk(id,0,1).is_some(){bail!("read after stop")}
+        println!("FIXTURE_BYTES_PASS actor partial_progress={} of {} first={} seek={} after={}",progress,size,first.len(),offset,second.len());
+        Ok(())
+    })();
+    c.cancel.store(true,Ordering::Release);
+    let deadline=std::time::Instant::now()+Duration::from_secs(15);
+    while !c.finished.load(Ordering::Acquire)&&std::time::Instant::now()<deadline{std::thread::sleep(Duration::from_millis(50));}
+    if !c.finished.load(Ordering::Acquire){bail!("stop timeout")}
+    if std::fs::read_dir(root.path())?.next().is_some(){bail!("cache residue")}
+    outcome?;
+    println!("ACTOR_STOP_CLEANUP_PASS");
+    Ok(())
 }

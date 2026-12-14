@@ -59,3 +59,5 @@ Native session actor in core/src/torrent_android.rs (ABI7). Rust code written, n
 0.7.4 UI integration written: TorrentActivity, TorrentNative, SinglePlayer.openTorrent, existing range adapter, foreground-only local descriptor selection. On pause signal native stop before releasing player. No embedded tracker index; no modern Russian catalogue confirmed. Build and device acceptance pending.
 
 First integrated P2P index: Internet Archive advanced search/metadata, explicit CC BY/BY-SA/CC0, recheck item restrictions and descriptor format, user chooses video. Russian language filter default (metadata only), pages, no guarantee of seed or full modern catalogue. Torrent native cross-build and device tests pending.
+
+New acceptance target: production session actor compiled on Linux using feature torrent-host-test (JNI excluded). Existing synthetic local peer test drives it, compares two ranges and asserts cleanup; Android cross-build remains required. No test result claimed until CI.

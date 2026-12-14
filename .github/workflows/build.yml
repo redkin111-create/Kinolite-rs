@@ -68,3 +68,7 @@ jobs:
         run: |
           command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
           python3 experiments/torrent-spike/local_seed_test.py experiments/torrent-spike/target/debug/kinolite-torrent-spike
+      - name: Compile the Android session actor for host verification
+        run: cargo +stable build --manifest-path core/Cargo.toml --features torrent-host-test --bin torrent-actor-probe
+      - name: Verify the production session actor read, seek and cleanup
+        run: python3 experiments/torrent-spike/local_seed_test.py core/target/debug/torrent-actor-probe
