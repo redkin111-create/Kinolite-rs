@@ -106,3 +106,6 @@
 
 ## 0.8.0-dev — automatic tracker library
 WRITTEN / NOT BUILT / LIVE NOT VERIFIED. See [tracker library plan](docs/tracker-library-0.8.md). Native two-provider public catalogue, grouping, reported seed sorting, local title filter and partial failures. Direct authorized playback resolution and RuTracker login are still pending. Existing IPTV and manual torrent playback preserved. Manual CI only; do not trigger without owner request.
+
+## IPTV entertainment expansion — 0.8.0-dev
+WRITTEN / NOT BUILT / LIVE NOT VERIFIED. Original exact 123-channel asset preserved. 7 additional native public HTTPS candidates inserted after the six main channels, 130 total; original user imports remain authoritative. 18 clearly separate official web-page fallbacks. See [source notes](docs/iptv-entertainment.md). No tokens, spoofed referer/user-agent, proxies or access bypass. Public playlist listing is not independent rights verification. No CI or device playback performed.

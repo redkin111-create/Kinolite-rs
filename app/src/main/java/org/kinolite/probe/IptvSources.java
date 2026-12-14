@@ -25,7 +25,21 @@ final class IptvSources {
         restored=true; return restoreStatus;
     }
     private static byte[] builtIn(Context context)throws IOException {
-        try(InputStream in=context.getAssets().open("KinoLite_RU_123.m3u")){return PlaylistInput.read(in,PlaylistInput.MAX_BYTES,0);}
+        byte[] original, extra;
+        try(InputStream in=context.getAssets().open("KinoLite_RU_123.m3u")){original=PlaylistInput.read(in,PlaylistInput.MAX_BYTES,0);}
+        try(InputStream in=context.getAssets().open("KinoLite_RU_entertainment.m3u")){extra=PlaylistInput.read(in,PlaylistInput.MAX_BYTES,0);}
+        String base=new String(original,java.nio.charset.StandardCharsets.UTF_8);
+        String supplement=new String(extra,java.nio.charset.StandardCharsets.UTF_8);
+        // Keep the original file immutable; place popular additions after the six main channels.
+        String[] lines=base.split("\\r?\\n");
+        StringBuilder merged=new StringBuilder(base.length()+supplement.length()+2);
+        for(int i=0;i<lines.length;i++){
+            merged.append(lines[i]).append('\n');
+            if(i==12)merged.append(supplement).append('\n');
+        }
+        byte[] result=merged.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        if(result.length>PlaylistInput.MAX_BYTES)throw new PlaylistInput.TooLarge();
+        return result;
     }
     static synchronized String importFile(Context context,Uri uri) {
         try(InputStream in=context.getContentResolver().openInputStream(uri)) {

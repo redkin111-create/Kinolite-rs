@@ -1,0 +1,14 @@
+#EXTINF:-1 tvg-id="TNT.ru@SD" group-title="Развлекательные",ТНТ
+https://streaming.televizor-24-tochka.ru/live/38.m3u8
+#EXTINF:-1 tvg-id="STS.ru@SD" group-title="Развлекательные",СТС
+https://streaming.televizor-24-tochka.ru/live/296.m3u8
+#EXTINF:-1 tvg-id="TVCentr.ru@SD" group-title="Основные",ТВ Центр
+https://tvc-hls.cdnvideo.ru/tvc-res/smil:vd9221.smil/playlist.m3u8
+#EXTINF:-1 tvg-id="U.ru@SD" group-title="Развлекательные",Ю
+https://strm.yandex.ru/kal/utv/utv0.m3u8
+#EXTINF:-1 tvg-id="MuzTV.ru@SD" group-title="Музыка",Муз-ТВ
+https://streaming.televizor-24-tochka.ru/live/618.m3u8
+#EXTINF:-1 tvg-id="SmotrimMelodramy.ru@SD" group-title="Кино и сериалы",Смотрим: Мелодрамы
+https://live-vgtrksmotrim.cdnvideo.ru/vgtrksmotrim/smotrim-live-02.smil/playlist.m3u8
+#EXTINF:-1 tvg-id="SmotrimTainy.ru@SD" group-title="Развлекательные",Смотрим: Тайны
+https://live-vgtrksmotrim.cdnvideo.ru/vgtrksmotrim/smotrim-live-07.smil/playlist.m3u8

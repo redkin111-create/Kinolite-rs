@@ -113,6 +113,7 @@ public final class HomeActivity extends Activity {
         importM3u.setOnClickListener(v -> sourceMenu());
         LinearLayout toolbar=new LinearLayout(this);toolbar.setGravity(Gravity.CENTER_VERTICAL);
         toolbar.addView(importM3u,new LinearLayout.LayoutParams(dp(112),dp(40)));
+        Button webLive=tab("Веб-эфиры",NativeCore.CHANNELS);webLive.setOnClickListener(v->OfficialLivePages.show(this));toolbar.addView(webLive,new LinearLayout.LayoutParams(dp(108),dp(40)));
         groupButton=tab("Все группы",NativeCore.CHANNELS);
         groupButton.setOnClickListener(v->chooseGroup());
         LinearLayout.LayoutParams groupParams=new LinearLayout.LayoutParams(dp(128),dp(40));groupParams.setMargins(dp(6),0,dp(6),0);
@@ -268,7 +269,7 @@ public final class HomeActivity extends Activity {
     private void sourceMenu() {
         if(importing) return;
         new android.app.AlertDialog.Builder(this).setTitle("Источник IPTV")
-            .setItems(new String[]{"Импорт файла M3U","Добавить HTTPS-ссылку","Обновить по ссылке","Вернуть встроенные 123 канала","Выбрать XMLTV-файл","Удалить XMLTV"},
+            .setItems(new String[]{"Импорт файла M3U","Добавить HTTPS-ссылку","Обновить по ссылке","Вернуть встроенный список","Выбрать XMLTV-файл","Удалить XMLTV"},
                 (dialog,which)->{
                     if(which==0) pickM3u();
                     else if(which==1) pickUrl();
