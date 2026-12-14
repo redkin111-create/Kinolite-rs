@@ -13,6 +13,14 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.ListView;
+import android.widget.ArrayAdapter;
+import android.widget.EditText;
+import android.view.inputmethod.EditorInfo;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.ArrayList;
 
 /** Two sections only. All displayed provider states are real local states, not mock data. */
 public final class HomeActivity extends Activity {
@@ -25,6 +33,15 @@ public final class HomeActivity extends Activity {
     private Button series;
     private TextView heading;
     private TextView status;
+    private ListView list;
+    private EditText search;
+    private Button more;
+    private Button backToSeries;
+    private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private Future<?> pending;
+    private int generation;
+    private String seriesId="", query="";
+    private CatalogSnapshot snapshot=CatalogSnapshot.failure("not_configured");
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -74,6 +91,32 @@ public final class HomeActivity extends Activity {
         status.setGravity(Gravity.CENTER);
         panel.addView(heading);
         panel.addView(status);
+        search=new EditText(this);
+        search.setSingleLine(true); search.setHint("Поиск сериалов");
+        search.setTextColor(Color.WHITE); search.setHintTextColor(Color.LTGRAY);
+        search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        search.setOnEditorActionListener((v,action,event)-> {
+            if(action!=EditorInfo.IME_ACTION_SEARCH) return false;
+            query=search.getText().toString(); seriesId=""; 
+            load(NativeCore.SERIES,query,""); return true;
+        });
+        panel.addView(search,new LinearLayout.LayoutParams(-1,-2));
+        backToSeries=tab("К сериалам",NativeCore.SERIES);
+        panel.addView(backToSeries);
+        list=new ListView(this); list.setChoiceMode(ListView.CHOICE_MODE_SINGLE);
+        list.setOnItemClickListener((parent,view,position,id)-> {
+            if(position<0||position>=snapshot.items.size()) return;
+            CatalogSnapshot.Item item=snapshot.items.get(position);
+            if(section==NativeCore.SERIES && seriesId.isEmpty()) {
+                seriesId=item.id;  load(NativeCore.EPISODES,seriesId,"");
+            } else {
+                status.setText("Воспроизведение пока недоступно: источник не подтвердил право доступа.");
+            }
+        });
+        panel.addView(list,new LinearLayout.LayoutParams(-1,0,1));
+        more=tab("Следующая страница",NativeCore.SERIES);
+        more.setOnClickListener(v->{ if(!snapshot.nextCursor.isEmpty()) load(NativeCore.SERIES,query,snapshot.nextCursor); });
+        panel.addView(more);
         root.addView(panel, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(root);
         showSection(section);
@@ -90,18 +133,60 @@ public final class HomeActivity extends Activity {
     }
 
     private void showSection(int value) {
-        section = value;
-        channels.setSelected(value == NativeCore.CHANNELS);
-        series.setSelected(value == NativeCore.SERIES);
-        heading.setText(value == NativeCore.CHANNELS ? "Телеканалы" : "Сериалы");
-        int result = NativeCore.status(value);
-        if (result == NativeCore.NATIVE_ERROR) {
-            status.setText("Ядро Rust недоступно.\nТребуется проверка сборки.");
-        } else if (result == NativeCore.NOT_CONFIGURED) {
-            status.setText("Источник Кинопоиска не подключён.\nКаталог пока недоступен.");
-        } else {
-            status.setText("Каталог недоступен.\nВоспроизведение не запущено.");
+        section=value; seriesId=""; 
+        channels.setSelected(value==NativeCore.CHANNELS);
+        series.setSelected(value==NativeCore.SERIES);
+        heading.setText(value==NativeCore.CHANNELS?"Телеканалы":"Сериалы");
+        load(value,value==NativeCore.SERIES?query:"","");
+    }
+
+    private void load(int kind,String arg,String page) {
+        int request=++generation;
+        if(pending!=null) pending.cancel(true);
+        search.setVisibility(kind==NativeCore.SERIES?View.VISIBLE:View.GONE);
+        backToSeries.setVisibility(kind==NativeCore.EPISODES?View.VISIBLE:View.GONE);
+        more.setVisibility(View.GONE);
+        snapshot=CatalogSnapshot.failure("loading");
+        list.setAdapter(null);
+        status.setText("Загрузка…");
+        pending=worker.submit(()-> {
+            CatalogSnapshot data=CatalogSnapshot.parse(NativeCore.catalog(kind,arg,page),kind);
+            runOnUiThread(()->{
+                if(isDestroyed()||request!=generation) return;
+                snapshot=data;
+                ArrayList<String> labels=new ArrayList<>(data.items.size());
+                for(CatalogSnapshot.Item item:data.items) {
+                    labels.add(kind==NativeCore.EPISODES?"Сезон "+item.season+" • Серия "+item.number+" — "+item.title:item.title);
+                }
+                list.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_list_item_activated_1,labels));
+                status.setText(message(data));
+                more.setVisibility(kind==NativeCore.SERIES&&!data.nextCursor.isEmpty()?View.VISIBLE:View.GONE);
+            });
+        });
+    }
+
+    private String message(CatalogSnapshot data) {
+        switch(data.status) {
+            case "ok": return data.items.isEmpty()?"Ничего не найдено.":"";
+            case "not_configured": return "Источник Кинопоиска не подключён.\\nКаталог пока недоступен.";
+            case "sign_in_required": return "Требуется вход.";
+            case "access_denied": return "Доступ не предоставлен.";
+            case "network": return "Ошибка сети. Выберите раздел повторно.";
+            case "native_error": return "Ядро Rust недоступно. Требуется проверка сборки.";
+            default: return "Каталог недоступен.";
         }
+    }
+
+    @Override public void onBackPressed() {
+        if(section==NativeCore.SERIES&&!seriesId.isEmpty()) { showSection(NativeCore.SERIES); return; }
+        super.onBackPressed();
+    }
+
+    @Override protected void onDestroy() {
+        ++generation;
+        if(pending!=null) pending.cancel(true);
+        worker.shutdownNow();
+        super.onDestroy();
     }
 
     private TextView label(String value, int sp, int color) {

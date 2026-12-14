@@ -2,6 +2,7 @@
 pub mod catalog;
 pub mod provider;
 mod android_bridge;
+mod catalog_wire;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Access { Unknown, Denied, Granted }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
