@@ -47,6 +47,8 @@ final class SinglePlayer implements Player.Listener {
         player.prepare(); player.play();
         events.status("Подключение");
     }
+    boolean hasRenderedFrame() { return active && !closed && firstFrame; }
+    boolean isLive() { return active && !closed && player.isCurrentMediaItemLive(); }
     long position() {
         return active&&!closed ? PlaybackOrder.resumePosition(player.getCurrentPosition(),
             player.getDuration(),player.getPlaybackState()==Player.STATE_ENDED,player.isCurrentMediaItemLive()) : 0;

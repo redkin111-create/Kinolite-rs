@@ -2,6 +2,7 @@ package org.kinolite.probe;
 
 import android.app.Activity;
 import android.app.ActivityManager;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.media.MediaDrm;
 import android.os.Build;
@@ -30,12 +31,17 @@ public final class MainActivity extends Activity {
     private TextView status;
     private SinglePlayer player;
     private int selected = -1;
-    private final long[] demoPositions = new long[3];
+    private static final int DEMO_COUNT = 3;
+    private ResumeHistory history;
+    private SharedPreferences historyPrefs;
+    private int selectionGeneration;
     private boolean sequence;
     private String mode = "idle";
     private String deviceInfo;
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        historyPrefs=getSharedPreferences("diagnostic_resume_v1",MODE_PRIVATE);
+        history=ResumeHistory.decode(historyPrefs.getString("positions",""));
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -88,19 +94,22 @@ public final class MainActivity extends Activity {
         status.setText(deviceInfo + "\n" + line); Log.i(TAG,deviceInfo + " | " + line);
     }
     private void startTest(int index) {
-        if(index<0||index>=demoPositions.length) return;
-        remember();
+        if(index<0||index>=DEMO_COUNT) return;
+        remember(); ++selectionGeneration;
         selected=index; mode=index==0?"Clear":index==1?"Widevine":"HLS (демо)";
         try {
             if(player==null) player=new SinglePlayer(this,surface,new SinglePlayer.Events() {
                 @Override public void status(String message) { report(message); }
                 @Override public void ended() {
-                    if(selected>=0) demoPositions[selected]=0;
+                    if(selected>=0) {
+                        history.save("diagnostic",demoId(selected),0,-1,true,false);
+                        persistHistory();
+                    }
                     report("Воспроизведение завершено");
-                    int next=PlaybackOrder.nextEpisode(selected,demoPositions.length);
+                    int next=PlaybackOrder.nextEpisode(selected,DEMO_COUNT);
+                    int request=selectionGeneration;
                     if(sequence&&next>=0) surface.post(()-> {
-                        if(player!=null&&sequence&&PlaybackOrder.nextEpisode(selected,demoPositions.length)==next)
-                            startTest(next);
+                        if(player!=null&&sequence&&request==selectionGeneration) startTest(next);
                     });
                 }
             });
@@ -110,17 +119,26 @@ public final class MainActivity extends Activity {
                 .setMimeType(index==2?MimeTypes.APPLICATION_M3U8:MimeTypes.APPLICATION_MPD);
             if(index==1) item.setDrmConfiguration(new MediaItem.DrmConfiguration.Builder(C.WIDEVINE_UUID)
                 .setLicenseUri(LICENSE).build());
-            player.open(item.build(),demoPositions[index]);
+            player.open(item.build(),history.get("diagnostic",demoId(index)));
         } catch(RuntimeException e) {
             releasePlayer(); report("Ошибка запуска: "+e.getClass().getSimpleName());
         }
     }
+    private String demoId(int index) { return "demo-"+index; }
+    private void persistHistory() {
+        historyPrefs.edit().putString("positions",history.encode()).apply();
+    }
     private void remember() {
-        if(player!=null&&selected>=0) demoPositions[selected]=player.position();
+        if(player!=null&&selected>=0&&player.hasRenderedFrame()&&!player.isLive()) {
+            history.save("diagnostic",demoId(selected),player.position(),-1,false,false);
+            persistHistory();
+        }
     }
     private void releasePlayer() {
+        ++selectionGeneration;
         if(player!=null) {remember(); player.close(); player=null;}
     }
+    @Override protected void onPause() { remember(); super.onPause(); }
     @Override protected void onStop() { releasePlayer(); super.onStop(); }
 }
 
