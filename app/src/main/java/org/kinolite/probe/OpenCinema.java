@@ -53,6 +53,7 @@ final class OpenCinema {
     static List<Entry> episodes(String id){
         ArrayList<Entry> list=new ArrayList<>();
         if("open:caminandes".equals(id)){
+            list.add(new Entry("open:caminandes:1","Сезон 1 • Серия 1 — Llama Drama",2013,"",null,"Caminandes- Llama Drama - Short Movie.ogv"));
             list.add(new Entry("open:caminandes:2","Сезон 1 • Серия 2 — Gran Dillama",2013,"",null,"Caminandes - Gran Dillama - Blender Foundation's new Open Movie.webm"));
             list.add(new Entry("open:caminandes:3","Сезон 1 • Серия 3 — Llamigos",2016,"",null,"Caminandes 3 - Llamigos - Blender Animated Short.webm"));
         }
@@ -126,7 +127,7 @@ final class OpenCinema {
         if(derivatives!=null)for(int i=0;i<Math.min(derivatives.length(),64);i++){
             JSONObject d=derivatives.optJSONObject(i);if(d==null)continue;
             String src=d.optString("src",""),type=d.optString("type","");
-            int height=d.optInt("height",d.optInt("height",0));
+            int height=d.optInt("height",0);
             if(height>0&&height<=720&&mediaUrl(src)&&(type.startsWith("video/webm")||type.startsWith("video/mp4"))){
                 int score=height+(type.startsWith("video/mp4")?1000:0);
                 if(score>best){best=score;chosen=src;}

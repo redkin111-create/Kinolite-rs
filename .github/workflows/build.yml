@@ -44,6 +44,8 @@ jobs:
       - uses: actions/checkout@v4
       - run: rustup toolchain install stable --profile minimal
       - run: cargo +stable test --manifest-path core/Cargo.toml
+      - name: Verify bundled IPTV assets
+        run: python3 tools/check_bundled_sources.py
       - name: Host Java policy checks
         run: |
           mkdir -p /tmp/kinolite-checks

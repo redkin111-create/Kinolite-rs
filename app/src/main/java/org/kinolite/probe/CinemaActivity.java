@@ -51,7 +51,7 @@ public final class CinemaActivity extends Activity {
         root.addView(header,new LinearLayout.LayoutParams(-1,dp(46)));
         status=TvUi.label(this,"",13,TvUi.MUTED);status.setPadding(0,dp(4),0,dp(4));root.addView(status);
         grid=new GridView(this);grid.setNumColumns(GridView.AUTO_FIT);grid.setColumnWidth(dp(146));grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
-        grid.setHorizontalSpacing(dp(7));grid.setVerticalSpacing(dp(7));grid.setSelector(TvUi.shape(this,0xff26483f,TvUi.ACCENT));
+        grid.setHorizontalSpacing(dp(7));grid.setVerticalSpacing(dp(7));grid.setSelector(TvUi.shape(this,Color.TRANSPARENT,TvUi.ACCENT));grid.setDrawSelectorOnTop(true);
         grid.setOnItemClickListener((parent,v,pos,id)->{if(pos>=0&&pos<rows.size())choose(rows.get(pos));});
         root.addView(grid,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout pages=new LinearLayout(this);prev=TvUi.button(this,"Предыдущая");next=TvUi.button(this,"Следующая");

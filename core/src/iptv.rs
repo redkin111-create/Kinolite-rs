@@ -165,6 +165,17 @@ mod tests {
         let s=format!("#EXTM3U\n{}", "#EXTINF:-1,X\nhttps://example.invalid/x\n".repeat(MAX_CHANNELS+1));
         assert_eq!(parse(&s).err(),Some(PlaylistError::TooManyChannels));
     }
+    #[test] fn bundled_playlist_has_123_valid_channels() {
+        let p=IptvPlaylist::parse(include_bytes!("../../app/src/main/assets/KinoLite_RU_123.m3u"),123).unwrap();
+        let channels=p.channels().unwrap();
+        assert_eq!(channels.len(),123);
+        assert_eq!(channels[0].title,"Первый канал");
+        assert_eq!(channels[122].title,"Витебск");
+        assert!(p.stream(&channels[0].id).unwrap().starts_with("https://"));
+        assert_eq!(p.tvg_id(&channels[0].id),Some("ChannelOne.ru@HD"));
+        let groups=channels.iter().map(|c|p.channel_group(&c.id).unwrap()).collect::<std::collections::HashSet<_>>();
+        assert_eq!(groups.len(),10);
+    }
     #[test] fn catalog_never_contains_stream_address() {
         let p=parse("#EXTM3U\n#EXTINF:-1,X\nhttps://example.invalid/live?secret=1").unwrap();
         let r=crate::catalog_wire::response(&p,0,"","").to_string();
