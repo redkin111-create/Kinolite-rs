@@ -1,4 +1,4 @@
-//! JNI boundary: versioned JSON catalogue snapshots, no credentials or stream URLs.
+//! JNI boundary: versioned catalogue snapshots and a separate explicit local playlist import.
 #[cfg(any(test, target_os = "android"))]
 use crate::{catalog_wire::response, provider::Unconfigured};
 #[cfg(target_os = "android")]

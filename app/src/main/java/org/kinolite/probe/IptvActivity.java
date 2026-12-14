@@ -1,6 +1,7 @@
 package org.kinolite.probe;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
@@ -13,7 +14,6 @@ import androidx.media3.common.MimeTypes;
 import androidx.media3.ui.PlayerView;
 import org.json.*;
 import java.io.*;
-import java.net.URI;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.charset.CodingErrorAction;
@@ -22,7 +22,7 @@ import java.util.concurrent.*;
 
 @androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
 public final class IptvActivity extends Activity {
-    private static final int PICK=20, LIMIT=1048576;
+    private static final int PICK=20;
     private static final class Channel {
         final String title,url,kind;
         Channel(String t,String u,String k){title=t;url=u;kind=k;}
@@ -31,7 +31,7 @@ public final class IptvActivity extends Activity {
         final ArrayList<Channel> rows=new ArrayList<>();
         int rejected;
     }
-    private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private final ThreadPoolExecutor worker=new ThreadPoolExecutor(1,1,10,TimeUnit.SECONDS,new LinkedBlockingQueue<>());
     private AtomicFile storage;
     private Playlist playlist=new Playlist();
     private ListView list;
@@ -44,12 +44,13 @@ public final class IptvActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        worker.allowCoreThreadTimeOut(true);
         storage=new AtomicFile(new File(getFilesDir(),"iptv-source.m3u"));
         LinearLayout root=new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(16,12,16,12);root.setBackgroundColor(Color.rgb(17,23,29));
         LinearLayout bar=new LinearLayout(this);
-        importButton=button("Импорт M3U",()->choose());
+        importButton=button("Источник M3U",this::chooseSource);
         Button stop=button("Стоп",()->{release();status.setText("Остановлено");});
         Button next=button("Следующий канал",()->{if(!playlist.rows.isEmpty())play((selected+1)%playlist.rows.size());});
         Button back=button("Назад",this::finish);
@@ -64,11 +65,28 @@ public final class IptvActivity extends Activity {
         body.addView(surface,new LinearLayout.LayoutParams(0,-1,2));
         root.addView(body,new LinearLayout.LayoutParams(-1,0,1));
         SafeInsets.apply(root);setContentView(root);root.requestApplyInsets();
-        importButton.requestFocus();load(null);
+        importButton.requestFocus();load(null,null);
     }
     private Button button(String text,Runnable action){
         Button b=new Button(this);b.setText(text);b.setAllCaps(false);b.setFocusable(true);
         b.setOnClickListener(v->action.run());return b;
+    }
+    private void chooseSource(){
+        if(busy)return;
+        new AlertDialog.Builder(this).setTitle("Источник телеканалов")
+            .setItems(new String[]{"M3U-файл","HTTPS-ссылка"},(d,i)->{if(i==0)choose();else enterUrl();}).show();
+    }
+    private void enterUrl(){
+        EditText field=new EditText(this);
+        field.setSingleLine(true);field.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(4096)});
+        field.setHint("https://…");
+        new AlertDialog.Builder(this).setTitle("Ссылка на ваш M3U").setView(field)
+            .setNegativeButton("Отмена",null).setPositiveButton("Загрузить",(d,w)->{
+                String url=field.getText().toString().trim();
+                try{SourcePolicy.https(url);release();load(null,url);}
+                catch(IOException e){status.setText("Нужна корректная HTTPS-ссылка.");}
+            }).show();
     }
     private void choose(){
         if(busy)return;
@@ -80,18 +98,7 @@ public final class IptvActivity extends Activity {
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
-        if(request==PICK&&result==RESULT_OK&&data!=null&&data.getData()!=null)load(data.getData());
-    }
-    private static byte[] read(InputStream in)throws IOException{
-        if(in==null)throw new IOException("missing");
-        try(InputStream source=in;ByteArrayOutputStream out=new ByteArrayOutputStream()){
-            byte[] buf=new byte[8192];int count;
-            while((count=source.read(buf))!=-1){
-                if(Thread.currentThread().isInterrupted()||out.size()+count>LIMIT)throw new IOException("limit");
-                out.write(buf,0,count);
-            }
-            return out.toByteArray();
-        }
+        if(request==PICK&&result==RESULT_OK&&data!=null&&data.getData()!=null)load(data.getData(),null);
     }
     private static Playlist decode(byte[] bytes)throws Exception{
         String raw=StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
@@ -106,31 +113,29 @@ public final class IptvActivity extends Activity {
         for(int i=0;i<items.length();i++){
             JSONObject row=items.getJSONObject(i);
             String u=row.getString("url"),k=row.getString("kind"),t=row.getString("title");
-            URI uri;
-            try{uri=new URI(u);}catch(java.net.URISyntaxException e){result.rejected++;continue;}
-            if(!"https".equals(uri.getScheme())||uri.getHost()==null||uri.getUserInfo()!=null||
-                uri.getFragment()!=null||u.length()>4096||t.isEmpty()||t.length()>1024||
+            try{SourcePolicy.https(u);}catch(IOException e){result.rejected++;continue;}
+            if(t.isEmpty()||t.length()>1024||
                 !(k.equals("hls")||k.equals("dash")||k.equals("progressive"))){result.rejected++;continue;}
             result.rows.add(new Channel(t,u,k));
         }
         if(result.rows.isEmpty())throw new IOException("empty");
         return result;
     }
-    private void load(Uri incoming){
+    private void load(Uri incoming,String url){
         if(busy||destroyed)return;
         busy=true;importButton.setEnabled(false);status.setText("Загрузка плейлиста…");
         worker.execute(()->{
             Playlist loaded=null;String error=null;
             try{
-                byte[] bytes=read(incoming==null?storage.openRead():getContentResolver().openInputStream(incoming));
+                byte[] bytes=url!=null?SourcePolicy.fetch(url):SourcePolicy.read(incoming==null?storage.openRead():getContentResolver().openInputStream(incoming),SourcePolicy.deadline());
                 loaded=decode(bytes);
-                if(incoming!=null){
+                if(incoming!=null||url!=null){
                     if(Thread.currentThread().isInterrupted())throw new IOException("cancelled");
                     FileOutputStream out=storage.startWrite();
                     try{out.write(bytes);storage.finishWrite(out);}
                     catch(IOException|RuntimeException e){storage.failWrite(out);throw e;}
                 }
-            }catch(FileNotFoundException e){error=incoming==null?"Импортируйте свой M3U-файл.":"Файл недоступен.";}
+            }catch(FileNotFoundException e){error=incoming==null&&url==null?"Импортируйте M3U-файл или ссылку.":"Источник недоступен.";}
             catch(Exception e){error="Не удалось загрузить M3U. Нужен UTF-8, HTTPS и поддерживаемый формат. Старый список сохранён.";}
             final Playlist result=loaded;final String message=error;
             runOnUiThread(()->{
@@ -162,8 +167,8 @@ public final class IptvActivity extends Activity {
         }catch(RuntimeException e){release();status.setText("Не удалось запустить канал.");}
     }
     private void release(){
-        if(player!=null){SinglePlayer old=player;player=null;old.close();}
-        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        try{if(player!=null){SinglePlayer old=player;player=null;old.close();}}
+        finally{getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);}
     }
     @Override protected void onPause(){release();super.onPause();}
     @Override protected void onDestroy(){destroyed=true;worker.shutdownNow();release();super.onDestroy();}

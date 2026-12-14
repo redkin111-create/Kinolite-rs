@@ -1,6 +1,6 @@
 package org.kinolite.probe;
 
-/** JNI catalogue snapshots only; playback authorization is not connected. */
+/** JNI catalogue snapshots and explicit user playlist import; provider authorization is not connected. */
 final class NativeCore {
     static final int CHANNELS = 0, SERIES = 1, EPISODES = 2, GUIDE = 3;
     private static final boolean READY = load();
