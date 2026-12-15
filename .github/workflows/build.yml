@@ -34,7 +34,7 @@ jobs:
           jar="$(find "$HOME/.gradle/caches/modules-2/files-2.1/org.jsoup/jsoup/1.18.3" -name 'jsoup-1.18.3.jar' -print -quit)"
           test -f "$jar"
           mkdir -p /tmp/kinolite-parser-checks
-          javac --release 17 -cp "$jar" -d /tmp/kinolite-parser-checks app/src/main/java/org/kinolite/probe/{TrackerBrowse,TrackerLibrary,PlaylistInput,CatalogCache,CatalogRefresh}.java tools/TrackerBrowseTest.java
+          javac --release 17 -cp "$jar" -d /tmp/kinolite-parser-checks app/src/main/java/org/kinolite/probe/{TrackerBrowse,TrackerLibrary,PlaylistInput,CatalogCache,CatalogRefresh,CatalogPaging}.java tools/TrackerBrowseTest.java
           java -cp "/tmp/kinolite-parser-checks:$jar" org.kinolite.probe.TrackerBrowseTest
       - name: Check packaged native ABI and alignment
         run: |
@@ -56,7 +56,7 @@ jobs:
       - name: Host Java policy checks
         run: |
           mkdir -p /tmp/kinolite-checks
-          javac --release 17 -d /tmp/kinolite-checks app/src/main/java/org/kinolite/probe/{PlaybackOrder,ResumeHistory,PlaylistInput,XmltvWindow,TorrentReadWindow,ChannelNavigation,TrackerLibrary,CatalogCache,CatalogRefresh,TorrentResume,TorrentFileOrder,ArchiveRecent,ReleaseFacts,GuideInput,MagnetInput,HomeShelf,VodPolicy,GenreTaste,TorrentIdentity,MetadataDisk}.java tools/{PlaybackOrderTest,ResumeHistoryTest,PlaylistInputTest,XmltvWindowTest,TorrentReadWindowTest,ChannelNavigationTest,TrackerLibraryTest,CatalogCacheTest,CatalogRefreshTest,TorrentResumeTest,TorrentFileOrderTest,ArchiveRecentTest,ReleaseFactsTest,GuideInputTest,MagnetInputTest,HomeShelfTest,VodPolicyTest,GenreTasteTest,TorrentIdentityTest,MetadataDiskTest}.java
+          javac --release 17 -d /tmp/kinolite-checks app/src/main/java/org/kinolite/probe/{PlaybackOrder,ResumeHistory,PlaylistInput,XmltvWindow,TorrentReadWindow,ChannelNavigation,TrackerLibrary,CatalogCache,CatalogRefresh,TorrentResume,TorrentFileOrder,ArchiveRecent,ReleaseFacts,GuideInput,MagnetInput,HomeShelf,VodPolicy,GenreTaste,TorrentIdentity,MetadataDisk,CatalogPaging}.java tools/{PlaybackOrderTest,ResumeHistoryTest,PlaylistInputTest,XmltvWindowTest,TorrentReadWindowTest,ChannelNavigationTest,TrackerLibraryTest,CatalogCacheTest,CatalogRefreshTest,TorrentResumeTest,TorrentFileOrderTest,ArchiveRecentTest,ReleaseFactsTest,GuideInputTest,MagnetInputTest,HomeShelfTest,VodPolicyTest,GenreTasteTest,TorrentIdentityTest,MetadataDiskTest,CatalogPagingTest}.java
           java -cp /tmp/kinolite-checks org.kinolite.probe.PlaybackOrderTest
           java -cp /tmp/kinolite-checks org.kinolite.probe.ResumeHistoryTest
           java -cp /tmp/kinolite-checks org.kinolite.probe.PlaylistInputTest
@@ -77,6 +77,7 @@ jobs:
           java -cp /tmp/kinolite-checks org.kinolite.probe.GenreTasteTest
           java -cp /tmp/kinolite-checks org.kinolite.probe.TorrentIdentityTest
           java -cp /tmp/kinolite-checks org.kinolite.probe.MetadataDiskTest
+          java -cp /tmp/kinolite-checks org.kinolite.probe.CatalogPagingTest
   torrent-spike:
     runs-on: ubuntu-latest
     timeout-minutes: 20

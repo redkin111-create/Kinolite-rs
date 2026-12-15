@@ -20,6 +20,9 @@ public final class TrackerBrowseTest {
         r=TrackerBrowse.parseRuTracker(Jsoup.parse(rt),true);
         check(r.size()==1&&r.get(0).id.equals("44")&&r.get(0).series,"RuTracker local link and row type");
         check(r.get(0).seeds==7,"RuTracker seeds");
+        String span="<table class='vf-table forum'><tr class=hl-tr><td id='t2001'>2001</td><td><span class=tt-text>Фильм</span><span class=seedmed>8</span></td></tr></table>";
+        r=TrackerBrowse.parseRuTracker(Jsoup.parse(span),false);
+        check(r.size()==1&&r.get(0).id.equals("2001")&&r.get(0).raw.equals("Фильм"),"span title and numeric topic cell");
         String forums="<a class=forumlink href='viewforum.php?f=3'>Фильмы</a><a href='viewforum.php?f=4'>Сериалы</a><a href='https://other.invalid/forum/viewforum.php?f=5'>Фильмы</a><a href='viewforum.php?f=6'>Обсуждение фильмов</a>";
         check(TrackerBrowse.forums(Jsoup.parse(forums),false).equals(new LinkedHashSet<>(Arrays.asList("3"))),"film forum discovery");
         check(TrackerBrowse.forums(Jsoup.parse(forums),true).equals(new LinkedHashSet<>(Arrays.asList("4"))),"series forum discovery");

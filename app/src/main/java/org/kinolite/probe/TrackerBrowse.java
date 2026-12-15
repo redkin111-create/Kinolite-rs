@@ -40,43 +40,74 @@ final class TrackerBrowse {
         if(RT.equals(r.source))return TR+"/forum/viewtopic.php?t="+r.id;
         throw new IllegalArgumentException("source");
     }
-    static Result rutor(boolean series)throws Exception{
-        List<TrackerLibrary.Release> rows=new ArrayList<>();int ok=0,attempted=0;
-        for(String path:series?new String[]{"/seriali","/browse/0/16/0/0"}:new String[]{"/kino","/nashe_kino"}){
-            cancelled();attempted++;
+    private static final class Budget {
+        private int remaining;
+        private final long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(35);
+        Budget(int remaining){this.remaining=remaining;}
+        boolean available(){return remaining>0&&System.nanoTime()-deadline<0&&!Thread.currentThread().isInterrupted();}
+        Document get(String url)throws Exception{cancelled();if(!available())throw new IOException("browse budget");remaining--;return fetch(url);}
+    }
+    private static List<String> links(Document doc,String selector){
+        List<String> out=new ArrayList<>();for(Element a:doc.select(selector)){if(out.size()>=200)break;out.add(a.attr("href"));}return out;
+    }
+    private static final class Page {
+        final String next;final boolean rutor;
+        Page(String next,boolean rutor){this.next=next;this.rutor=rutor;}
+    }
+    private static boolean extraPages(Budget budget,List<Page> next,List<List<TrackerLibrary.Release>> pages,boolean series)throws Exception{
+        boolean partial=false;
+        for(Page page:next){
+            if(!budget.available()){partial=true;break;}
             try{
-                List<TrackerLibrary.Release> page=parseRutor(fetch(RU+path),series);
-                // Empty listings remain uncertain until a verified empty-state contract exists.
-                if(!page.isEmpty()){rows.addAll(page);ok++;}
-            }catch(IOException e){cancelled();}
+                Document doc=budget.get(page.next);
+                List<TrackerLibrary.Release> rows=page.rutor?parseRutor(doc,series):parseRuTracker(doc,series);
+                if(rows.isEmpty())partial=true;else pages.add(rows);
+            }catch(IOException e){cancelled();partial=true;}
+        }return partial;
+    }
+    static Result rutor(boolean series)throws Exception{
+        Budget budget=new Budget(4);List<List<TrackerLibrary.Release>> pages=new ArrayList<>();List<Page> next=new ArrayList<>();boolean partial=false;
+        for(String path:series?new String[]{"/seriali","/browse/0/16/0/0"}:new String[]{"/kino","/nashe_kino"}){
+            cancelled();
+            try{
+                String url=RU+path;Document doc=budget.get(url);
+                List<TrackerLibrary.Release> rows=parseRutor(doc,series);
+                if(rows.isEmpty()){partial=true;continue;}pages.add(rows);
+                String following=CatalogPaging.rutor(url,links(doc,"p[align=center] a[href], a[rel=next][href]"));
+                if(following!=null&&next.stream().noneMatch(n->n.next.equals(following)))next.add(new Page(following,true));
+            }catch(IOException e){cancelled();partial=true;}
         }
-        if(ok==0)throw new IOException("source unavailable or empty");
-        return new Result(CatalogRefresh.merge(Collections.emptyList(),rows,false,CatalogCache.MAX_ROWS,r->r.id),ok<attempted);
+        if(pages.isEmpty())throw new IOException("source unavailable or empty");
+        partial=extraPages(budget,next,pages,series)||partial;
+        return new Result(CatalogPaging.interleave(pages,CatalogCache.MAX_ROWS,r->r.id),partial);
     }
     static Result rutracker(boolean series)throws Exception{
-        Document index=fetch(TR+"/forum/index.php?map=0");
+        Budget budget=new Budget(9);Document index=budget.get(TR+"/forum/index.php?map=0");
         LinkedHashSet<String> ids=forums(index,series);
         if(ids.isEmpty())throw new IOException("no public film/series categories");
-        List<TrackerLibrary.Release> rows=new ArrayList<>();int attempted=0,ok=0;
+        List<List<TrackerLibrary.Release>> pages=new ArrayList<>();List<Page> next=new ArrayList<>();int attempted=0;boolean partial=false;
         Set<String> visited=new HashSet<>();
         for(String id:ids){
             if(attempted>=4)break;
             if(!visited.add(id))continue;
             cancelled();attempted++;
             try{
-                Document doc=fetch(TR+"/forum/viewforum.php?f="+id);
+                String url=TR+"/forum/viewforum.php?f="+id;Document doc=budget.get(url);
                 List<TrackerLibrary.Release> found=parseRuTracker(doc,series);
                 if(found.isEmpty()){
                     for(String child:forums(doc,series)){
                         if(!visited.add(child))continue;
-                        cancelled();found=parseRuTracker(fetch(TR+"/forum/viewforum.php?f="+child),series);break;
+                        cancelled();url=TR+"/forum/viewforum.php?f="+child;doc=budget.get(url);found=parseRuTracker(doc,series);break;
                     }
                 }
-                if(!found.isEmpty()){rows.addAll(found);ok++;}
-            }catch(IOException e){cancelled();}
+                if(found.isEmpty()){partial=true;continue;}pages.add(found);
+                String following=CatalogPaging.rutracker(url,links(doc,"#pagination a[href], .pagination a[href], a[rel=next][href]"));
+                if(following!=null&&next.size()<2&&next.stream().noneMatch(n->n.next.equals(following)))next.add(new Page(following,false));
+            }catch(IOException e){cancelled();partial=true;}
         }
-        if(ok==0)throw new IOException("source unavailable or empty");
-        return new Result(CatalogRefresh.merge(Collections.emptyList(),rows,false,CatalogCache.MAX_ROWS,r->r.id),ok<attempted);
+        if(pages.isEmpty())throw new IOException("source unavailable or empty");
+        partial=extraPages(budget,next,pages,series)||partial;
+        return new Result(CatalogPaging.interleave(pages,CatalogCache.MAX_ROWS,r->r.id),partial);
     }
     static LinkedHashSet<String> forums(Document doc,boolean series){
         LinkedHashSet<String> out=new LinkedHashSet<>();
@@ -110,11 +141,19 @@ final class TrackerBrowse {
         List<TrackerLibrary.Release> out=new ArrayList<>();
         for(Element row:d.select("table.vf-table.forum tr.hl-tr")){
             if(row.selectFirst(".seedmed, .f-dl")==null)continue;
-            Element a=row.selectFirst("a.tt-text[href], a[href*=viewtopic.php]");if(a==null)continue;
-            URI link=localLink(TR+"/forum/",a.attr("href"),"/forum/viewtopic.php");
-            if(link==null||link.getRawQuery()==null)continue;
-            Matcher m=TOPIC_ID.matcher("?"+link.getRawQuery());
-            if(m.find())add(out,RT,m.group(1),a.text(),number(row.selectFirst(".seedmed")),series);
+            Element a=row.selectFirst("a.tt-text[href], a[href*=viewtopic.php]");
+            String id=null,title=null;
+            if(a!=null){
+                URI link=localLink(TR+"/forum/",a.attr("href"),"/forum/viewtopic.php");
+                if(link==null||link.getRawQuery()==null)continue;
+                Matcher m=TOPIC_ID.matcher("?"+link.getRawQuery());if(!m.find())continue;
+                id=m.group(1);title=a.text();
+            }else{
+                Element label=row.selectFirst(".tt-text"), cell=row.selectFirst("td[id^=t]");
+                if(label==null||cell==null||!cell.id().matches("t[0-9]{1,12}"))continue;
+                id=cell.id().substring(1);title=label.text();
+            }
+            add(out,RT,id,title,number(row.selectFirst(".seedmed")),series);
         }
         return out;
     }

@@ -33,12 +33,13 @@ public final class TrackerLibraryActivity extends Activity {
     private final Set<String> favorites=new HashSet<>();
     private boolean series,active,popular=true,savedOnly=false;
     private int generation,metaGeneration,quality;
+    private String sourceFilter="";
     private GridView grid; private TextView status,section,empty; private EditText query; private Button sort,saved,art;
     private ArrayAdapter<TrackerLibrary.Work> adapter;
     @Override public void onCreate(Bundle state){
         super.onCreate(state);series=getIntent().getBooleanExtra("series",false);
         savedOnly=getIntent().getBooleanExtra("saved",false);
-        if(state!=null){popular=state.getBoolean("popular",true);savedOnly=state.getBoolean("saved",false);quality=state.getInt("quality",0);}
+        if(state!=null){popular=state.getBoolean("popular",true);savedOnly=state.getBoolean("saved",false);quality=state.getInt("quality",0);sourceFilter=state.getString("sourceFilter","");}
         favorites.addAll(getPreferences(MODE_PRIVATE).getStringSet("favorites",Collections.emptySet()));
         metaPool.allowCoreThreadTimeOut(true);pool.allowCoreThreadTimeOut(true);
         cacheDir=new File(getCacheDir(),"catalog-v1");metadataDir=new File(getCacheDir(),"metadata-v1");
@@ -68,6 +69,13 @@ public final class TrackerLibraryActivity extends Activity {
         });tabs.addView(qualities,new LinearLayout.LayoutParams(dp(100),dp(38)));
         saved=TvUi.button(this,savedOnly?"Все":"Избранное");saved.setOnClickListener(v->{savedOnly=!savedOnly;saved.setText(savedOnly?"Все":"Избранное");render();});tabs.addView(saved,new LinearLayout.LayoutParams(dp(112),dp(38)));
         Button similar=TvUi.button(this,"Похожие");similar.setOnClickListener(v->similar());tabs.addView(similar,new LinearLayout.LayoutParams(dp(95),dp(38)));root.addView(tabs);
+        LinearLayout sourceBar=new LinearLayout(this);
+        Button source=TvUi.button(this,sourceFilter.isEmpty()?"Все источники":sourceFilter);
+        source.setOnClickListener(v->{
+            String[] options=series?new String[]{"Все источники","Rutor","RuTracker"}:new String[]{"Все источники","Rutor","RuTracker","Internet Archive"};
+            new AlertDialog.Builder(this).setTitle("Источник каталога").setItems(options,(d,n)->{sourceFilter=n==0?"":options[n];source.setText(options[n]);render();}).setNegativeButton("Назад",null).show();
+        });
+        sourceBar.addView(source,new LinearLayout.LayoutParams(-1,dp(36)));root.addView(sourceBar);
         status=TvUi.label(this,"",12,TvUi.MUTED);status.setMaxLines(2);root.addView(status);
         FrameLayout content=new FrameLayout(this);
         grid=new GridView(this);grid.setNumColumns(GridView.AUTO_FIT);grid.setColumnWidth(dp(145));grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);grid.setHorizontalSpacing(dp(10));grid.setVerticalSpacing(dp(10));grid.setPadding(dp(2),dp(8),dp(2),dp(8));grid.setClipToPadding(false);
@@ -91,11 +99,17 @@ public final class TrackerLibraryActivity extends Activity {
         submit(TrackerBrowse.RUTOR,token,force,()->TrackerBrowse.rutor(series));
         submit(TrackerBrowse.RT,token,force,()->TrackerBrowse.rutracker(series));
         if(!series)submit(ARCHIVE,token,force,()->{
+            boolean russian=true,partial=false;
             ArchiveTorrentIndex.Page page=ArchiveTorrentIndex.search("",true,1);
-            if(page.rows.isEmpty())page=ArchiveTorrentIndex.search("",false,1);
+            if(page.rows.isEmpty()){russian=false;page=ArchiveTorrentIndex.search("",false,1);}
             List<TrackerLibrary.Release> result=new ArrayList<>();
-            for(ArchiveTorrentIndex.Entry e:page.rows)result.add(new TrackerLibrary.Release(ARCHIVE,e.id,e.title,-1,false));
-            return new TrackerBrowse.Result(result,false);
+            Set<String> seen=new HashSet<>();
+            for(int n=1;n<=3;n++){
+                for(ArchiveTorrentIndex.Entry e:page.rows)if(seen.add(e.id))result.add(new TrackerLibrary.Release(ARCHIVE,e.id,e.title,-1,false));
+                if(!page.more||n==3||Thread.currentThread().isInterrupted())break;
+                try{page=ArchiveTorrentIndex.search("",russian,n+1);}catch(Exception e){partial=true;break;}
+            }
+            return new TrackerBrowse.Result(result,partial);
         });
     }
     private interface Load{TrackerBrowse.Result get()throws Exception;}
@@ -230,7 +244,7 @@ public final class TrackerLibraryActivity extends Activity {
         String oldKey=null;int selected=grid.getSelectedItemPosition();
         if(selected>=0&&selected<works.size())oldKey=works.get(selected).first.key();
         List<TrackerLibrary.Release> filtered=new ArrayList<>();
-        for(TrackerLibrary.Release r:rows)if(ReleaseFacts.matches(r.raw,quality))filtered.add(r);
+        for(TrackerLibrary.Release r:rows)if((sourceFilter.isEmpty()||sourceFilter.equals(r.source))&&ReleaseFacts.matches(r.raw,quality))filtered.add(r);
         works=TrackerLibrary.group(filtered,query.getText().toString(),popular);
         if(savedOnly)works.removeIf(w->!favorites.contains(w.first.key()));
         section.setText(savedOnly?"Избранное":popular?"Популярные раздачи":"Каталог источников");
@@ -272,7 +286,7 @@ public final class TrackerLibraryActivity extends Activity {
         for(Map.Entry<String,MovieMetadata.Entry> e:metadata.entrySet())if(e.getValue()!=null&&!e.getValue().genres.isEmpty())genres.put(e.getKey(),e.getValue().genres);
         Map<String,TrackerLibrary.Work> byKey=new LinkedHashMap<>();
         List<TrackerLibrary.Release> candidates=new ArrayList<>();
-        for(TrackerLibrary.Release r:rows)if(ReleaseFacts.matches(r.raw,quality))candidates.add(r);
+        for(TrackerLibrary.Release r:rows)if((sourceFilter.isEmpty()||sourceFilter.equals(r.source))&&ReleaseFacts.matches(r.raw,quality))candidates.add(r);
         for(TrackerLibrary.Work w:TrackerLibrary.group(candidates,"",true))byKey.put(w.first.key(),w);
         List<String> ranked=GenreTaste.rank(new ArrayList<>(byKey.keySet()),favorites,genres,12);
         if(ranked.isEmpty()){
@@ -325,5 +339,5 @@ public final class TrackerLibraryActivity extends Activity {
     @Override protected void onResume(){super.onResume();active=true;if(rows.isEmpty()||states.values().stream().anyMatch(v->v.equals("загрузка")||v.startsWith("обновление"))||fetchedAt.values().stream().anyMatch(t->!CatalogCache.usable(t,System.currentTimeMillis())||System.currentTimeMillis()-t>=CatalogCache.FRESH_MS))load(false);else render();}
     @Override protected void onPause(){active=false;cancel();metaGeneration++;metaPool.getQueue().clear();loading.clear();super.onPause();}
     @Override protected void onDestroy(){cancel();pool.shutdownNow();metaPool.shutdownNow();super.onDestroy();}
-    @Override protected void onSaveInstanceState(Bundle b){b.putBoolean("popular",popular);b.putBoolean("saved",savedOnly);b.putInt("quality",quality);b.putString("query",query.getText().toString());super.onSaveInstanceState(b);}
+    @Override protected void onSaveInstanceState(Bundle b){b.putBoolean("popular",popular);b.putBoolean("saved",savedOnly);b.putInt("quality",quality);b.putString("sourceFilter",sourceFilter);b.putString("query",query.getText().toString());super.onSaveInstanceState(b);}
 }
