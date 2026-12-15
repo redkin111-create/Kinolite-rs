@@ -60,10 +60,11 @@ final class ArtworkLoader {
                 conn.setRequestProperty("User-Agent","KinoLiteRS/0.7.3 (https://github.com/redkin111-create/Kinolite-rs)");
                 conn.setRequestProperty("Accept","image/png,image/jpeg,image/webp,image/gif");
                 int code=conn.getResponseCode();
-                if((code==301||code==302||code==307||code==308)&&"commons.wikimedia.org".equals(uri.getHost())){
+                if((code==301||code==302||code==307||code==308)&&("commons.wikimedia.org".equals(uri.getHost())||"images.metahub.space".equals(uri.getHost()))){
                     String location=conn.getHeaderField("Location");if(location==null)return null;
                     URI dest=PlaylistInput.sourceUri(uri.resolve(location).toString());
-                    if(!"upload.wikimedia.org".equals(dest.getHost()))return null;uri=dest;continue;
+                    boolean commons="commons.wikimedia.org".equals(uri.getHost());
+                    if(commons?!"upload.wikimedia.org".equals(dest.getHost()):!("image.tmdb.org".equals(dest.getHost())||"m.media-amazon.com".equals(dest.getHost())||"images.metahub.space".equals(dest.getHost())))return null;uri=dest;continue;
                 }
                 if(code!=200||conn.getContentLengthLong()>MAX_BYTES)return null;
                 String type=conn.getContentType();if(type==null||!type.toLowerCase(java.util.Locale.ROOT).startsWith("image/"))return null;

@@ -19,21 +19,21 @@ public final class MediaLibraryActivity extends Activity {
     private final ThreadPoolExecutor worker=new ThreadPoolExecutor(2,2,10,TimeUnit.SECONDS,new ArrayBlockingQueue<>(4));
     private final List<MediaCatalogPolicy.Entry> rows=new ArrayList<>();
     private final Map<String,CinemetaCatalog.Detail> details=new LinkedHashMap<String,CinemetaCatalog.Detail>(16,.75f,true){
-        @Override protected boolean removeEldestEntry(Map.Entry<String,CinemetaCatalog.Detail> e){return size()>12;}
+        @Override protected boolean removeEldestEntry(Map.Entry<String,CinemetaCatalog.Detail> e){return size()>3;}
     };
-    private boolean series,active,loading,savedOnly,detailLoading;
+    private boolean series,active,loading,savedOnly,detailLoading,resumeReload;
     private int generation,detailGeneration,next=-1;
     private Future<?> pending,detailJob;
     private String q="",genre="";
     private EditText search;private GridView grid;private TextView status;private Button more,filter,refresh;
-    private Set<String> favorites;
+    private LinkedHashMap<String,MediaCatalogPolicy.Entry> favorites;
     private final String[] genres={"","Action","Adventure","Animation","Comedy","Crime","Documentary","Drama","Family","Fantasy","Horror","Mystery","Romance","Sci-Fi","Thriller","War","Western"};
     private final String[] genreNames={"Все жанры","Боевик","Приключения","Мультфильмы","Комедия","Криминал","Документальное","Драма","Семейное","Фэнтези","Ужасы","Детектив","Мелодрама","Фантастика","Триллер","Военное","Вестерн"};
     @Override public void onCreate(Bundle state){
         super.onCreate(state);series=getIntent().getBooleanExtra("series",false);savedOnly=getIntent().getBooleanExtra("saved",false);
         if(state!=null){q=state.getString("q","");genre=state.getString("genre","");savedOnly=state.getBoolean("saved",savedOnly);}
         worker.allowCoreThreadTimeOut(true);
-        favorites=new HashSet<>(getSharedPreferences("media_favorites_v1",MODE_PRIVATE).getStringSet("ids",Collections.emptySet()));
+        favorites=MediaFavorites.load(this);
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(TvUi.BG);root.setPadding(dp(18),dp(10),dp(18),dp(8));
         LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER_VERTICAL);
         Button back=TvUi.button(this,"Назад");back.setOnClickListener(v->finish());add(bar,back,76);
@@ -58,11 +58,11 @@ public final class MediaLibraryActivity extends Activity {
     }
     private int dp(int n){return TvUi.dp(this,n);}
     private void add(LinearLayout parent,Button b,int width){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(width),dp(40));lp.setMargins(dp(8),0,0,0);parent.addView(b,lp);}
-    private void searchNow(){q=MediaCatalogPolicy.query(search.getText().toString());savedOnly=false;reload();}
+    private void searchNow(){q=MediaCatalogPolicy.query(search.getText().toString());if(!q.isEmpty()){genre="";filter.setText("Жанры");}reload();}
     private void chooseGenre(){new AlertDialog.Builder(this).setTitle("Жанры").setItems(genreNames,(d,i)->{genre=genres[i];filter.setText(i==0?"Жанры":genreNames[i]);savedOnly=false;q="";search.setText("");reload();}).setNegativeButton("Назад",null).show();}
     private void menu(){new AlertDialog.Builder(this).setTitle("Каталог").setItems(new String[]{savedOnly?"Все произведения":"Избранное","Открытое кино • доступные видео","Каталоги раздач • отдельные источники","Мои файлы","О каталоге"},(d,i)->{
         switch(i){
-            case 0:savedOnly=!savedOnly;reload();break;
+            case 0:savedOnly=!savedOnly;q="";genre="";search.setText("");filter.setText("Жанры");reload();break;
             case 1:startActivity(new Intent(this,CinemaActivity.class).putExtra("series",series));break;
             case 2:startActivity(new Intent(this,TrackerLibraryActivity.class).putExtra("series",series).putExtra("query",q));break;
             case 3:startActivity(new Intent(this,SavedSourcesActivity.class));break;
@@ -73,11 +73,14 @@ public final class MediaLibraryActivity extends Activity {
     private List<MediaCatalogPolicy.Entry> visible(List<MediaCatalogPolicy.Entry> items){
         if(!savedOnly)return items;
         List<MediaCatalogPolicy.Entry> out=new ArrayList<>();
-        for(MediaCatalogPolicy.Entry e:items)if(favorites.contains(MediaCatalogPolicy.key(e.series,e.id)))out.add(e);
+        for(MediaCatalogPolicy.Entry e:items)if(favorites.containsKey(MediaCatalogPolicy.key(e.series,e.id)))out.add(e);
         return out;
     }
     private void reload(){
-        cancel();next=-1;List<MediaCatalogPolicy.Entry> seed=MediaCatalogPolicy.filter(MediaSeeds.list(series),q,genre);
+        cancel();next=-1;refresh.setEnabled(true);
+        if(savedOnly){List<MediaCatalogPolicy.Entry> own=new ArrayList<>();for(MediaCatalogPolicy.Entry e:favorites.values())if(e.series==series)own.add(e);
+            show(MediaCatalogPolicy.filter(own,q,genre),own.isEmpty()?"Избранное пока пусто":"Избранное • сохранено на устройстве");return;}
+        List<MediaCatalogPolicy.Entry> seed=MediaCatalogPolicy.filter(MediaSeeds.list(series),q,genre);
         show(visible(seed),"Встроенный каталог • обновляем метаданные…");request(0,true);
     }
     private void request(int skip,boolean first){
@@ -97,6 +100,7 @@ public final class MediaLibraryActivity extends Activity {
                 runOnUiThread(()->{
                     if(!active||token!=generation||isDestroyed())return;loading=false;pending=null;next=page.next;
                     List<MediaCatalogPolicy.Entry> result=first?MediaCatalogPolicy.merge(page.rows,seed,180):MediaCatalogPolicy.merge(new ArrayList<>(rows),page.rows,400);
+                    if(first&&query.isEmpty()&&g.isEmpty()&&page.rows.isEmpty()&&!rows.isEmpty())result=new ArrayList<>(rows);
                     if(!first&&(result.size()==rows.size()||result.size()>=400))next=-1;
                     show(visible(result),"Cinemeta • "+(query.isEmpty()?"каталог":"поиск")+" • наличие видео отдельно");
                     refresh.setEnabled(true);more.setEnabled(true);
@@ -127,7 +131,7 @@ public final class MediaLibraryActivity extends Activity {
                     subtitle=TvUi.label(MediaLibraryActivity.this,"",12,TvUi.MUTED);subtitle.setPadding(dp(4),0,dp(4),0);card.addView(subtitle);
                     card.setTag(new View[]{image,fallback,title,subtitle});
                 }
-                MediaCatalogPolicy.Entry e=getItem(pos);fallback.setText(e.title);title.setText((favorites.contains(MediaCatalogPolicy.key(e.series,e.id))?"★ ":"")+e.title);
+                MediaCatalogPolicy.Entry e=getItem(pos);fallback.setText(e.title);title.setText((favorites.containsKey(MediaCatalogPolicy.key(e.series,e.id))?"★ ":"")+e.title);
                 subtitle.setText(e.year+(e.rating.isEmpty()?"":"  •  IMDb "+e.rating));ArtworkLoader.bind(image,e.poster);return card;
             }
         });
@@ -137,16 +141,17 @@ public final class MediaLibraryActivity extends Activity {
         if(!active||detailLoading)return;
         CinemetaCatalog.Detail cached=details.get(e.id);
         if(cached!=null){detailDialog(cached.entry,cached.episodes,"");return;}
-        detailLoading=true;int token=++detailGeneration;status.setText("Загрузка сведений: "+e.title+"…");
+        detailLoading=true;int token=++detailGeneration;
+        AlertDialog preview=detailDialog(e,Collections.emptyList(),"Загрузка подробностей…");
         detailJob=worker.submit(()->{
             try{CinemetaCatalog.Detail result=CinemetaCatalog.detail(e);
-                runOnUiThread(()->{if(active&&token==detailGeneration&&!isDestroyed()){detailLoading=false;detailJob=null;details.put(e.id,result);detailDialog(result.entry,result.episodes,"");}});
+                runOnUiThread(()->{if(active&&token==detailGeneration&&!isDestroyed()){detailLoading=false;detailJob=null;details.put(e.id,result);if(preview.isShowing()){preview.dismiss();detailDialog(result.entry,result.episodes,"");}}});
             }catch(Exception ex){if(Thread.currentThread().isInterrupted())return;
-                runOnUiThread(()->{if(active&&token==detailGeneration&&!isDestroyed()){detailLoading=false;detailJob=null;detailDialog(e,Collections.emptyList(),CatalogFailure.describe(ex));}});
+                runOnUiThread(()->{if(active&&token==detailGeneration&&!isDestroyed()){detailLoading=false;detailJob=null;if(preview.isShowing()){preview.dismiss();detailDialog(e,Collections.emptyList(),CatalogFailure.describe(ex));}}});
             }
         });
     }
-    private void detailDialog(MediaCatalogPolicy.Entry e,List<MediaCatalogPolicy.Episode> episodes,String error){
+    private AlertDialog detailDialog(MediaCatalogPolicy.Entry e,List<MediaCatalogPolicy.Episode> episodes,String error){
         String key=MediaCatalogPolicy.key(e.series,e.id),slot=SavedTorrentKey.slot(key);
         boolean linked=SavedDescriptor.exists(this,slot);
         LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(16),dp(8),dp(16),dp(8));
@@ -164,11 +169,11 @@ public final class MediaLibraryActivity extends Activity {
         ScrollView scroll=new ScrollView(this);scroll.addView(body);
         AlertDialog dialog=new AlertDialog.Builder(this).setView(scroll).setNegativeButton("Назад",null).create();
         action(body,linked?"Смотреть мой файл":"Привязать свой файл",()->{dialog.dismiss();source(e,key,e.title,linked);});
-        if(e.series)action(body,episodes.isEmpty()?"Сезоны пока не загружены":"Сезоны и серии",()->{if(episodes.isEmpty()){dialog.dismiss();details.remove(e.id);open(e);}else{dialog.dismiss();seasonDialog(e,episodes);}});
-        action(body,favorites.contains(key)?"Убрать из избранного":"В избранное",()->{toggle(key);dialog.dismiss();show(visible(new ArrayList<>(rows)),"Каталог");});
+        if(e.series)action(body,episodes.isEmpty()?"Загрузить сезоны":"Сезоны и серии",()->{if(episodes.isEmpty()){if(detailLoading)return;dialog.dismiss();details.remove(e.id);open(e);}else{dialog.dismiss();seasonDialog(e,episodes);}});
+        action(body,favorites.containsKey(key)?"Убрать из избранного":"В избранное",()->{toggle(e);dialog.dismiss();if(savedOnly)reload();else show(new ArrayList<>(rows),"Каталог");});
         action(body,"Открытое кино / поиск названия",()->{dialog.dismiss();startActivity(new Intent(this,CinemaActivity.class).putExtra("series",false).putExtra("initial_query",e.title));});
         action(body,"Информация IMDb",()->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://www.imdb.com/title/"+e.id+"/")));}catch(android.content.ActivityNotFoundException ignored){}});
-        dialog.show();
+        dialog.show();return dialog;
     }
     private void action(LinearLayout body,String title,Runnable run){Button b=TvUi.button(this,title);b.setOnClickListener(v->run.run());LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(42));lp.setMargins(0,dp(6),0,0);body.addView(b,lp);}
     private void source(MediaCatalogPolicy.Entry e,String key,String title,boolean play){
@@ -191,12 +196,16 @@ public final class MediaLibraryActivity extends Activity {
                 .setNegativeButton("Назад",(a,b)->episodeDialog(e,entries)).show();
         }).setNegativeButton("Назад",null).show();
     }
-    private void toggle(String key){
-        if(!favorites.remove(key)&&favorites.size()<300)favorites.add(key);
-        getSharedPreferences("media_favorites_v1",MODE_PRIVATE).edit().putStringSet("ids",new HashSet<>(favorites)).apply();
+    private void toggle(MediaCatalogPolicy.Entry e){
+        String key=MediaCatalogPolicy.key(e.series,e.id);
+        if(favorites.remove(key)==null){
+            if(favorites.size()>=MediaFavorites.LIMIT){Toast.makeText(this,"Лимит избранного: "+MediaFavorites.LIMIT,Toast.LENGTH_LONG).show();return;}
+            favorites.put(key,e);
+        }
+        MediaFavorites.save(this,favorites);
     }
-    @Override protected void onResume(){super.onResume();if(!active){active=true;if(rows.isEmpty())reload();else show(visible(new ArrayList<>(rows)),"Каталог");}}
-    @Override protected void onPause(){active=false;cancel();detailGeneration++;if(detailJob!=null){detailJob.cancel(true);detailJob=null;}detailLoading=false;super.onPause();}
+    @Override protected void onResume(){super.onResume();if(!active){active=true;if(rows.isEmpty()||resumeReload||savedOnly){resumeReload=false;reload();}else show(visible(new ArrayList<>(rows)),"Каталог");}}
+    @Override protected void onPause(){active=false;resumeReload=loading&&next<0;cancel();detailGeneration++;if(detailJob!=null){detailJob.cancel(true);detailJob=null;}detailLoading=false;super.onPause();}
     @Override protected void onDestroy(){cancel();worker.shutdownNow();super.onDestroy();}
     @Override protected void onSaveInstanceState(Bundle out){out.putString("q",q);out.putString("genre",genre);out.putBoolean("saved",savedOnly);super.onSaveInstanceState(out);}
 }

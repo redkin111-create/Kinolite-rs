@@ -64,7 +64,7 @@ final class CinemetaCatalog {
         if(e==null||!e.id.equals(expected.id))throw new IOException("unexpected metadata identity");
         List<MediaCatalogPolicy.Episode> episodes=new ArrayList<>();
         JSONArray v=meta.optJSONArray("videos");
-        if(expected.series&&v!=null)for(int i=0;i<Math.min(v.length(),4000);i++){
+        if(expected.series&&v!=null)for(int i=0;i<Math.min(v.length(),2000);i++){
             JSONObject row=v.optJSONObject(i);if(row==null)continue;
             int s=row.optInt("season",-1),n=row.optInt("episode",-1);
             if(s<0||s>200||n<1||n>10000||!row.optString("id").equals(e.id+":"+s+":"+n))continue;

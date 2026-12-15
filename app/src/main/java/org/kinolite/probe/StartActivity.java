@@ -38,7 +38,7 @@ public final class StartActivity extends Activity {
         recentRow=new LinearLayout(this);recentShelf.addView(recentRow);recentShelf.setVisibility(View.GONE);
         openNote=shelfHeading(root,"Открытое кино","Свободные фильмы • без подписки");
         openRow=new LinearLayout(this);root.addView(openRow);
-        LinearLayout more=new LinearLayout(this);Button browse=TvUi.button(this,"Все фильмы");browse.setOnClickListener(v->cinema(false));more.addView(browse,new LinearLayout.LayoutParams(dp(150),dp(42)));Button releases=TvUi.button(this,"Каталоги раздач");releases.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Каталоги раздач").setItems(new String[]{"Фильмы","Сериалы"},(d,i)->library(i==1,false)).setNegativeButton("Назад",null).show());LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(dp(180),dp(42));rp.setMargins(dp(8),0,0,0);more.addView(releases,rp);root.addView(more);
+        LinearLayout more=new LinearLayout(this);Button browse=TvUi.button(this,"Каталог фильмов");browse.setOnClickListener(v->media(false,false));more.addView(browse,new LinearLayout.LayoutParams(dp(166),dp(42)));Button releases=TvUi.button(this,"Каталоги раздач");releases.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Каталоги раздач").setItems(new String[]{"Фильмы","Сериалы"},(d,i)->library(i==1,false)).setNegativeButton("Назад",null).show());LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(dp(180),dp(42));rp.setMargins(dp(8),0,0,0);more.addView(releases,rp);root.addView(more);
         scroll.addView(root);SafeInsets.apply(root);setContentView(scroll);
         if(state==null)tv.requestFocus();
     }
