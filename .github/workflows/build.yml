@@ -1,6 +1,9 @@
 name: Build KinoLite APK
 on:
   workflow_dispatch:
+  push:
+    branches: ['feature/tv-lite']
+    paths: ['ci/tv-lite-build-request.txt']
 permissions:
   contents: read
 jobs:
