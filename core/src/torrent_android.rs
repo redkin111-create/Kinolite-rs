@@ -8,12 +8,41 @@ use std::{io::SeekFrom,path::{Path,PathBuf},net::SocketAddr,sync::{Arc,Mutex,ato
 use tokio::{io::{AsyncReadExt,AsyncSeekExt},sync::mpsc as async_mpsc,time::{sleep,timeout}};
 
 const MAX_META:usize=1024*1024;
+const MAX_MAGNET:usize=8192;
 const MAX_TOTAL:u64=2*1024*1024*1024;
 const MARGIN:u64=256*1024*1024;
 const CHUNK:usize=64*1024;
 const WAIT:Duration=Duration::from_secs(12);
 static SLOT:Mutex<Option<Arc<Control>>>=Mutex::new(None);
 static NEXT:AtomicU64=AtomicU64::new(1);
+enum Source {
+    Descriptor(Vec<u8>),
+    Magnet(String),
+}
+fn validate_magnet(raw:&str)->Result<()> {
+    if raw.len()>MAX_MAGNET||!raw.starts_with("magnet:?")||raw.chars().any(|c|c.is_control()||c.is_whitespace()){bail!("invalid magnet")}
+    let uri=url::Url::parse(raw)?;
+    if uri.scheme()!="magnet"||!uri.path().is_empty()||uri.fragment().is_some()||uri.host().is_some(){bail!("invalid magnet")}
+    let mut hash=false;let mut trackers=std::collections::HashSet::new();
+    for (key,value) in uri.query_pairs(){
+        match key.as_ref(){
+            "xt"=>{
+                let h=value.strip_prefix("urn:btih:").context("invalid magnet")?;
+                if hash||h.len()!=40||!h.bytes().all(|b|b.is_ascii_hexdigit()&&!b.is_ascii_uppercase()){bail!("invalid magnet")}
+                hash=true;
+            },
+            "tr"=>{
+                if value.len()>1024||value.chars().any(|c|c.is_control()||c.is_whitespace()){bail!("invalid magnet tracker")}
+                let tracker=url::Url::parse(&value)?;
+                if !matches!(tracker.scheme(),"https"|"udp")||tracker.host().is_none()||!tracker.username().is_empty()||tracker.password().is_some()||tracker.fragment().is_some()||tracker.port()==Some(0)||(tracker.scheme()=="udp"&&tracker.port().is_none()){bail!("invalid magnet tracker")}
+                if !trackers.insert(value.into_owned())||trackers.len()>8{bail!("invalid magnet tracker count")}
+            },
+            _=>bail!("invalid magnet field")
+        }
+    }
+    if !hash||trackers.is_empty(){bail!("invalid magnet")}
+    Ok(())
+}
 enum Command {
     Select(usize),
     Read(u64,usize,std::time::Instant,mpsc::SyncSender<Option<Vec<u8>>>),
@@ -50,7 +79,7 @@ fn validate_dir(root:&Path)->Result<()> {
     }
     Ok(())
 }
-async fn run(c:&Control,rx:&mut async_mpsc::Receiver<Command>,meta:Vec<u8>,root:PathBuf,fixture_peer:Option<SocketAddr>)->Result<()>{
+async fn run(c:&Control,rx:&mut async_mpsc::Receiver<Command>,source:Source,root:PathBuf,fixture_peer:Option<SocketAddr>)->Result<()>{
     validate_dir(&root)?;
     let dir=tempfile::Builder::new().prefix("session-").tempdir_in(&root)?;
     let session=bounded(c,Session::new_with_opts(dir.path().to_path_buf(),SessionOptions{
@@ -58,17 +87,28 @@ async fn run(c:&Control,rx:&mut async_mpsc::Receiver<Command>,meta:Vec<u8>,root:
         disable_local_service_discovery:true,peer_limit:Some(12),disable_trackers:fixture_peer.is_some(),
         ..Default::default()
     })).await??;
-    let result=serve(c,rx,meta,&session,dir.path(),fixture_peer).await;
+    let result=serve(c,rx,source,&session,dir.path(),fixture_peer).await;
     session.stop().await;
     drop(session);
     dir.close().context("cache cleanup")?;
     result
 }
-async fn serve(c:&Control,rx:&mut async_mpsc::Receiver<Command>,meta:Vec<u8>,session:&Arc<Session>,dir:&Path,fixture_peer:Option<SocketAddr>)->Result<()>{
-    let response=bounded(c,session.add_torrent(AddTorrent::from_bytes(meta.clone()),Some(AddTorrentOptions{
-        list_only:true,..Default::default()
+async fn serve(c:&Control,rx:&mut async_mpsc::Receiver<Command>,source:Source,session:&Arc<Session>,dir:&Path,fixture_peer:Option<SocketAddr>)->Result<()>{
+    let magnet=matches!(&source,Source::Magnet(_));
+    let input=match source{
+        Source::Descriptor(meta)=>AddTorrent::from_bytes(meta),
+        Source::Magnet(uri)=>{
+            c.status(json!({"state":"metadata"}));
+            AddTorrent::from_url(uri)
+        },
+    };
+    let response=bounded(c,session.add_torrent(input,Some(AddTorrentOptions{
+        list_only:true,initial_peers:fixture_peer.map(|p|vec![p]),..Default::default()
     }))).await??;
     let AddTorrentResponse::ListOnly(list)=response else{bail!("metadata")};
+    if list.torrent_bytes.is_empty()||list.torrent_bytes.len()>MAX_META{bail!("metadata limit")}
+    let meta=list.torrent_bytes.clone();
+    let initial_peers=if let Some(peer)=fixture_peer{Some(vec![peer])}else if magnet{Some(list.seen_peers.iter().copied().take(64).collect())}else{None};
     let mut total=0u64;let mut files=Vec::new();let mut count=0usize;
     for (i,f) in list.info.iter_file_details().enumerate(){
         count+=1;
@@ -98,7 +138,7 @@ async fn serve(c:&Control,rx:&mut async_mpsc::Receiver<Command>,meta:Vec<u8>,ses
     let size=*size;
     c.status(json!({"state":"connecting"}));
     let response=bounded(c,session.add_torrent(AddTorrent::from_bytes(meta),Some(AddTorrentOptions{
-        only_files:Some(vec![selected]),peer_limit:Some(12),initial_peers:fixture_peer.map(|p|vec![p]),..Default::default()
+        only_files:Some(vec![selected]),peer_limit:Some(12),initial_peers,..Default::default()
     }))).await??;
     let handle=response.into_handle().context("missing handle")?;
     bounded(c,handle.wait_until_initialized()).await??;
@@ -152,9 +192,14 @@ async fn serve(c:&Control,rx:&mut async_mpsc::Receiver<Command>,meta:Vec<u8>,ses
     }
     Ok(())
 }
-fn start(meta:Vec<u8>,root:PathBuf,fixture_peer:Option<SocketAddr>)->Result<u64>{
+fn start(source:Source,root:PathBuf,fixture_peer:Option<SocketAddr>)->Result<u64>{
     if fixture_peer.is_some_and(|p|!p.ip().is_loopback()){bail!("fixture peer")}
-    if meta.is_empty()||meta.len()>MAX_META||!root.is_absolute(){bail!("invalid input")}
+    if !root.is_absolute(){bail!("invalid input")}
+    match &source{
+        Source::Descriptor(meta) if meta.is_empty()||meta.len()>MAX_META=>bail!("invalid input"),
+        Source::Magnet(raw)=>validate_magnet(raw)?,
+        _=>{},
+    }
     let mut slot=SLOT.lock().map_err(|_|anyhow::anyhow!("session lock"))?;
     if slot.as_ref().is_some_and(|c|!c.finished.load(Ordering::Acquire)){bail!("session busy")}
     let (tx,mut rx)=async_mpsc::channel(4);
@@ -165,7 +210,7 @@ fn start(meta:Vec<u8>,root:PathBuf,fixture_peer:Option<SocketAddr>)->Result<u64>
     std::thread::Builder::new().name("kinolite-torrent".into()).spawn(move||{
         let result=std::panic::catch_unwind(std::panic::AssertUnwindSafe(||->Result<()>{
             let runtime=tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build()?;
-            runtime.block_on(run(&worker,&mut rx,meta,root,fixture_peer))
+            runtime.block_on(run(&worker,&mut rx,source,root,fixture_peer))
         }));
         let state=if worker.cancelled(){json!({"state":"stopped"})}else{match result{
             Ok(Ok(()))=>json!({"state":"stopped"}),
@@ -173,7 +218,7 @@ fn start(meta:Vec<u8>,root:PathBuf,fixture_peer:Option<SocketAddr>)->Result<u64>
                 // Only expose controlled messages, never tracker addresses or paths.
                 let message=match e.to_string().as_str(){
                     "torrent exceeds 2 GiB"=>"too_large","insufficient disk space"=>"disk",
-                    "no video files"=>"no_video","timeout"|"selection timeout"=>"timeout","unsafe path"|"unsupported layout"=>"invalid_layout",
+                    "metadata limit"=>"metadata_limit","no video files"=>"no_video","timeout"|"selection timeout"=>"timeout","unsafe path"|"unsupported layout"=>"invalid_layout",
                     _=>"torrent_error",
                 };
                 json!({"state":"error","code":message})
@@ -191,7 +236,16 @@ pub extern "system" fn Java_org_kinolite_probe_TorrentNative_start(mut env:JNIEn
         if env.get_array_length(&bytes).ok()? as usize>MAX_META{return None}
         let meta=env.convert_byte_array(&bytes).ok()?;
         let root:String=env.get_string(&root).ok()?.into();
-        start(meta,PathBuf::from(root),None).ok().map(|id|id as jlong)
+        start(Source::Descriptor(meta),PathBuf::from(root),None).ok().map(|id|id as jlong)
+    })).ok().flatten().unwrap_or(0)
+}
+#[cfg(target_os = "android")]
+#[no_mangle]
+pub extern "system" fn Java_org_kinolite_probe_TorrentNative_startMagnet(mut env:JNIEnv,_:JClass,uri:JString,root:JString)->jlong{
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(||{
+        let uri:String=env.get_string(&uri).ok()?.into();
+        let root:String=env.get_string(&root).ok()?.into();
+        start(Source::Magnet(uri),PathBuf::from(root),None).ok().map(|id|id as jlong)
     })).ok().flatten().unwrap_or(0)
 }
 #[cfg(target_os = "android")]
@@ -243,7 +297,7 @@ fn read_chunk(id:i64,at:u64,len:usize)->Option<Vec<u8>>{
 #[cfg(feature="torrent-host-test")]
 pub fn host_probe(meta:Vec<u8>,peer:SocketAddr,expected:Vec<u8>,file_id:usize)->Result<()>{
     let root=tempfile::tempdir()?;
-    let id=start(meta,root.path().to_path_buf(),Some(peer))? as i64;
+    let id=start(Source::Descriptor(meta),root.path().to_path_buf(),Some(peer))? as i64;
     let c=get(id).context("session")?;
     fn wait(c:&Control,wanted:&str)->Result<Value>{
         let until=std::time::Instant::now()+Duration::from_secs(30);

@@ -14,7 +14,7 @@ static REVISION: AtomicU64 = AtomicU64::new(1);
 #[no_mangle]
 pub extern "system" fn Java_org_kinolite_probe_NativeCore_abiVersion(
     _env: JNIEnv, _class: JClass,
-) -> jint { 7 }
+) -> jint { 8 }
 
 #[cfg(target_os = "android")]
 #[no_mangle]

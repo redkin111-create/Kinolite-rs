@@ -41,6 +41,7 @@ public final class TorrentActivity extends Activity {
     private int generation;
     private boolean active,choosing,playing,launchConsumed,ended,switching,autoNext;
     private byte[] currentDescriptor;
+    private MagnetInput currentMagnet;
     private java.util.List<TorrentFileOrder.Entry> currentFiles=java.util.Collections.emptyList();
     private int requestedNext=-1;
     private Runnable pendingSwitch;
@@ -55,7 +56,7 @@ public final class TorrentActivity extends Activity {
     private PlayerView surface;
     private LinearLayout panel,top;
     private TextView status,title;
-    private Button pick,catalog;
+    private Button pick,catalog,magnetButton;
     private AlertDialog choice;
     private final Runnable poll=new Runnable(){public void run(){pollStatus();}};
     private final Runnable saveTick=new Runnable(){public void run(){if(active&&playing&&player!=null){try{saveProgress();}catch(RuntimeException ignored){}ui.postDelayed(this,SAVE_INTERVAL_MS);}}};
@@ -75,6 +76,8 @@ public final class TorrentActivity extends Activity {
         pick=TvUi.button(this,"Открыть .torrent");pick.setOnClickListener(v->chooseDescriptor());panel.addView(pick,new LinearLayout.LayoutParams(dp(220),dp(48)));
         catalog=TvUi.button(this,"Поиск раздач");catalog.setOnClickListener(v->{if(session==0&&input==null&&!switching)startActivityForResult(new Intent(this,TorrentCatalogActivity.class),PICK_ARCHIVE);});
         panel.addView(catalog,new LinearLayout.LayoutParams(dp(220),dp(44)));
+        magnetButton=TvUi.button(this,"Открыть magnet");magnetButton.setOnClickListener(v->chooseMagnet());
+        panel.addView(magnetButton,new LinearLayout.LayoutParams(dp(220),dp(44)));
         autoNext=getPreferences(MODE_PRIVATE).getBoolean("autoNext",false);
         android.widget.CheckBox advance=new android.widget.CheckBox(this);advance.setText("Автопереход к следующей серии");advance.setTextColor(Color.WHITE);advance.setChecked(autoNext);
         advance.setOnCheckedChangeListener((b,on)->{autoNext=on;getPreferences(MODE_PRIVATE).edit().putBoolean("autoNext",on).apply();});panel.addView(advance);
@@ -117,9 +120,36 @@ public final class TorrentActivity extends Activity {
         Uri uri=data.getData();if(!"content".equals(uri.getScheme()))return;
         readDescriptor(()->{try(InputStream in=getContentResolver().openInputStream(uri)){return PlaylistInput.read(in,MAX_META,0);}},"Чтение файла…",null);
     }
+    private void chooseMagnet(){
+        if(!active||session!=0||input!=null||switching)return;
+        android.widget.EditText uri=new android.widget.EditText(this);uri.setSingleLine(true);
+        uri.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        uri.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(MagnetInput.MAX_LENGTH)});
+        uri.setHint("magnet:?xt=urn:btih:…");
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Открыть разрешённую magnet-ссылку")
+            .setMessage("BitTorrent v1 с HTTPS/UDP-трекером. Только материалы, которые вы вправе распространять. Пиры видят ваш IP; приложение может отдавать фрагменты. Лимит раздачи 2 ГиБ. Экспериментальный режим.")
+            .setView(uri).setNegativeButton("Отмена",null).setPositiveButton("Открыть",null).create();
+        dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            MagnetInput parsed;
+            try{parsed=MagnetInput.parse(uri.getText().toString().trim());}catch(IllegalArgumentException e){uri.setError("Нужен корректный v1 magnet с HTTPS/UDP-трекером");return;}
+            uri.setText("");dialog.dismiss();beginMagnet(parsed);
+        }));
+        dialog.setOnDismissListener(d->uri.setText(""));dialog.show();
+    }
+    private void beginMagnet(MagnetInput magnet){
+        if(!active||session!=0||input!=null||switching)return;
+        ++generation;setSourceEnabled(false);status.setText("Получение метаданных от пиров…");
+        try{session=TorrentNative.beginMagnet(magnet,new File(getCacheDir(),"torrent-v1").getAbsolutePath());}
+        catch(LinkageError|RuntimeException e){session=0;}
+        if(session<=0){fail("Не удалось запустить magnet. Проверьте ссылку и состояние движка.");return;}
+        descriptorId=TorrentResume.identity(magnet.uri().getBytes(java.nio.charset.StandardCharsets.UTF_8));historyId="btih:"+magnet.hash;
+        currentMagnet=magnet;currentDescriptor=null;activeArchiveId=null;fileKey=null;selectedFile=-1;requestedNext=-1;lastSaved=-1;ended=false;choosing=false;
+        ui.post(poll);
+    }
+    private void setSourceEnabled(boolean enabled){pick.setEnabled(enabled);catalog.setEnabled(enabled);magnetButton.setEnabled(enabled);}
     private interface DescriptorInput{byte[] read()throws Exception;}
     private void readDescriptor(DescriptorInput source,String message,String archiveId){
-        int token=++generation;pick.setEnabled(false);catalog.setEnabled(false);status.setText(message);
+        int token=++generation;setSourceEnabled(false);status.setText(message);
         input=worker.submit(()->{
             byte[] bytes=null;
             try{bytes=source.read();}catch(Exception ignored){}
@@ -134,7 +164,7 @@ public final class TorrentActivity extends Activity {
                 catch(LinkageError|RuntimeException e){session=0;}
                 if(session<=0){fail("Движок недоступен или предыдущая сессия ещё очищается.");return;}
                 descriptorId=identity;historyId=infoHash==null?identity:"btih:"+infoHash;fileKey=null;lastSaved=-1;ended=false;activeArchiveId=archiveId;selectedFile=-1;
-                currentDescriptor=descriptor;requestedNext=-1;
+                currentDescriptor=descriptor;currentMagnet=null;requestedNext=-1;
                 choosing=false;status.setText("Проверка раздачи…");ui.post(poll);
             });
         });
@@ -145,7 +175,8 @@ public final class TorrentActivity extends Activity {
             String raw=TorrentNative.status(session);
             if(raw==null||raw.length()>256*1024){fail("Сессия недоступна.");return;}
             JSONObject data=new JSONObject(raw);String state=data.optString("state");
-            if("choose".equals(state)&&!choosing){
+            if("metadata".equals(state)){status.setText("Получение метаданных от пиров…");}
+            else if("choose".equals(state)&&!choosing){
                 choosing=true;JSONArray files=data.getJSONArray("files");
                 if(files.length()==0||files.length()>128){fail("Видеофайлы не найдены.");return;}
                 ArrayList<String> labels=new ArrayList<>();ArrayList<String> names=new ArrayList<>();ArrayList<Integer> indices=new ArrayList<>();
@@ -197,6 +228,7 @@ public final class TorrentActivity extends Activity {
                 switch(data.optString("code")){
                     case "too_large":message="Раздача превышает 2 ГиБ.";break;
                     case "disk":message="Недостаточно свободного места для видео.";break;
+                    case "metadata_limit":message="Метаданные раздачи превышают лимит.";break;
                     case "no_video":message="В раздаче нет поддерживаемого видео.";break;
                     case "invalid_layout":message="Небезопасная структура файлов.";break;
                     case "timeout":message="Тайм-аут подготовки раздачи.";break;
@@ -293,28 +325,28 @@ public final class TorrentActivity extends Activity {
     }
     private void episodeEnded(){
         int next=EpisodeNext.choose(currentFiles,selectedFile);
-        if(next<0||currentDescriptor==null){fail("Просмотр завершён. Сеанс остановлен.");return;}
-        byte[] descriptor=currentDescriptor;String full=descriptorId,stable=historyId,archive=activeArchiveId;
+        if(next<0||(currentDescriptor==null&&currentMagnet==null)){fail("Просмотр завершён. Сеанс остановлен.");return;}
+        byte[] descriptor=currentDescriptor;MagnetInput magnet=currentMagnet;String full=descriptorId,stable=historyId,archive=activeArchiveId;
         // Stop immediately, even while the viewer considers the next episode.
         fail("Серия завершена.");
-        if(autoNext){switchEpisode(next,descriptor,full,stable,archive);return;}
+        if(autoNext){switchEpisode(next,descriptor,magnet,full,stable,archive);return;}
         nextDialog=new AlertDialog.Builder(this).setTitle("Серия завершена")
             .setMessage("Перейти к следующей серии этой же раздачи?")
-            .setPositiveButton("Следующая",(d,w)->{nextDialog=null;switchEpisode(next,descriptor,full,stable,archive);})
+            .setPositiveButton("Следующая",(d,w)->{nextDialog=null;switchEpisode(next,descriptor,magnet,full,stable,archive);})
             .setNegativeButton("Остановить",(d,w)->nextDialog=null).create();
         nextDialog.setOnCancelListener(d->nextDialog=null);nextDialog.show();
     }
-    private void switchEpisode(int next,byte[] descriptor,String full,String stable,String archive){
-        if(!active||isFinishing()||isDestroyed()||session!=0||input!=null||switching||descriptor==null||next<0)return;
-        switching=true;pick.setEnabled(false);catalog.setEnabled(false);
+    private void switchEpisode(int next,byte[] descriptor,MagnetInput magnet,String full,String stable,String archive){
+        if(!active||isFinishing()||isDestroyed()||session!=0||input!=null||switching||(descriptor==null&&magnet==null)||next<0)return;
+        switching=true;setSourceEnabled(false);
         int request=generation;long deadline=android.os.SystemClock.elapsedRealtime()+15000L;
         pendingSwitch=new Runnable(){public void run(){
             if(!active||isFinishing()||isDestroyed()||generation!=request||!switching){pendingSwitch=null;return;}
             if(android.os.SystemClock.elapsedRealtime()>=deadline){pendingSwitch=null;fail("Предыдущий сеанс не успел очиститься. Откройте файл повторно.");return;}
             long newId=0;
-            try{newId=TorrentNative.begin(descriptor,new File(getCacheDir(),"torrent-v1").getAbsolutePath());}catch(RuntimeException|LinkageError ignored){}
+            try{String root=new File(getCacheDir(),"torrent-v1").getAbsolutePath();newId=magnet==null?TorrentNative.begin(descriptor,root):TorrentNative.beginMagnet(magnet,root);}catch(RuntimeException|LinkageError ignored){}
             if(newId<=0){ui.postDelayed(this,250);return;}
-            pendingSwitch=null;switching=false;session=newId;descriptorId=full;historyId=stable;activeArchiveId=archive;currentDescriptor=descriptor;requestedNext=next;
+            pendingSwitch=null;switching=false;session=newId;descriptorId=full;historyId=stable;activeArchiveId=archive;currentDescriptor=descriptor;currentMagnet=magnet;requestedNext=next;
             status.setText("Подготовка следующей серии…");ui.post(poll);
         }};
         ui.post(pendingSwitch);
@@ -334,14 +366,14 @@ public final class TorrentActivity extends Activity {
         playing=false;choosing=false;
         if(player!=null){SinglePlayer old=player;player=null;old.close();}
         descriptorId=null;historyId=null;fileKey=null;lastSaved=-1;ended=false;activeArchiveId=null;selectedFile=-1;
-        currentDescriptor=null;currentFiles=java.util.Collections.emptyList();requestedNext=-1;nativeDetail="";
+        currentDescriptor=null;currentMagnet=null;currentFiles=java.util.Collections.emptyList();requestedNext=-1;nativeDetail="";
     }
     private void fail(String msg){
         stop();surface.setVisibility(View.GONE);top.setVisibility(View.GONE);playbackStatus.setVisibility(View.GONE);panel.setVisibility(View.VISIBLE);
         if(Build.VERSION.SDK_INT>=30){
             getWindow().setDecorFitsSystemWindows(true);WindowInsetsController c=getWindow().getInsetsController();if(c!=null)c.show(WindowInsets.Type.systemBars());
         }else getWindow().getDecorView().setSystemUiVisibility(0);
-        status.setText(msg);pick.setEnabled(true);catalog.setEnabled(true);pick.requestFocus();
+        status.setText(msg);setSourceEnabled(true);pick.requestFocus();
     }
     @Override public void onWindowFocusChanged(boolean focus){super.onWindowFocusChanged(focus);if(focus&&playing)immersive();}
     @Override protected void onResume(){

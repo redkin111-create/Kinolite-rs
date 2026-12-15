@@ -8,7 +8,7 @@ final class NativeCore {
     private static boolean load() {
         try {
             System.loadLibrary("kinolite_core");
-            return abiVersion() == 7;
+            return abiVersion() == 8;
         } catch (LinkageError | SecurityException error) { return false; }
     }
     static boolean ready(){return READY;}

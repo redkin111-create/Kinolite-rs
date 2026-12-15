@@ -9,6 +9,9 @@ final class TorrentNative {
     static long begin(byte[] descriptor,String cacheRoot){
         return NativeCore.ready()?start(descriptor,cacheRoot):0;
     }
+    static long beginMagnet(MagnetInput input,String cacheRoot){
+        return NativeCore.ready()&&input!=null?startMagnet(input.uri(),cacheRoot):0;
+    }
     static TorrentReadWindow.Reader reader(long id,long size){
         if(id<=0||size<=0)throw new IllegalArgumentException("session");
         return new TorrentReadWindow.Reader(){
@@ -25,6 +28,7 @@ final class TorrentNative {
         };
     }
     private static native long start(byte[] descriptor,String cacheRoot);
+    private static native long startMagnet(String uri,String cacheRoot);
     static native String status(long id);
     static native int select(long id,int index);
     private static native byte[] read(long id,long position,int length);
