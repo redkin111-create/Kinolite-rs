@@ -29,12 +29,38 @@ final class OfficialLivePages {
         {"ТВ Центр","https://premier.one/tv/tvc","https://i.imgur.com/ZP0D6Rd.png"},
         {"Матч ТВ","https://matchtv.ru/video/channel","https://i.imgur.com/kFdooR4.png"},
         {"МИР","https://mir24.tv/live","https://i.imgur.com/L2slsbG.png"},
-        {"СТС Kids","https://start.ru/channel/sts-kids-hd",""}
+        {"СТС Kids","https://start.ru/channel/sts-kids-hd","","Детские"},
+        {"ОТР","https://otr-online.ru/","","Основные"},
+        {"Спас","https://start.ru/channel/spas","","Основные"},
+        {"Карусель","https://www.karusel-tv.ru/","","Детские"},
+        {"Мультиландия HD","https://start.ru/channel/multilandiya-hd","","Детские"},
+        {"Радость моя","https://start.ru/channel/radost-moya","","Детские"},
+        {"Мама","https://start.ru/channel/mama","","Детские"},
+        {"Волга (Нижний Новгород)","https://www.volga-tv.ru/live/","","Региональные"},
+        {"Волга 24","https://volga24.tv/live","","Региональные"},
+        {"ННТВ","https://nntv.tv/","","Региональные"},
+        {"Тюменское время","https://tyumen-time.ru/","","Региональные"},
+        {"Ника ТВ","https://nikatv.ru/tv/online","","Региональные"},
+        {"НВК Саха","https://nvk-online.ru/online/","","Региональные"},
+        {"С1 Сургут","https://sitv.ru/efir/c1/","","Региональные"},
+        {"НТМ Мордовия","https://ntm13.ru/","","Региональные"},
+        {"РБК","https://tv.rbc.ru/streams/","","Основные"}
     };
     static void show(Activity activity){
+        String[] groups={"Все","Основные","Детские","Региональные","Развлекательные"};
+        new AlertDialog.Builder(activity).setTitle("Другие каналы • веб-эфиры")
+            .setItems(groups,(d,i)->showGroup(activity,i==0?"":groups[i])).setNegativeButton("Назад",null).show();
+    }
+    private static String category(String[] item){
+        if(item.length>3)return item[3];
+        return java.util.Arrays.asList("Пятый канал","ТВ Центр","Матч ТВ","МИР","РЕН ТВ").contains(item[0])?"Основные":"Развлекательные";
+    }
+    private static void showGroup(Activity activity,String group){
+        java.util.ArrayList<String[]> rows=new java.util.ArrayList<>();
+        for(String[] item:ROWS)if(group.isEmpty()||group.equals(category(item)))rows.add(item);
         ListView list=new ListView(activity);
         list.setSelector(TvUi.shape(activity,0xff26483f,TvUi.ACCENT));
-        list.setAdapter(new ArrayAdapter<String[]>(activity,0,ROWS){
+        list.setAdapter(new ArrayAdapter<String[]>(activity,0,rows){
             @Override public View getView(int pos,View recycled,ViewGroup parent){
                 LinearLayout row;ImageView art;TextView title;
                 if(recycled instanceof LinearLayout&&recycled.getTag() instanceof View[]){
@@ -46,17 +72,17 @@ final class OfficialLivePages {
                     title=TvUi.label(activity,"",16,Color.WHITE);title.setPadding(TvUi.dp(activity,10),0,0,0);
                     row.addView(title,new LinearLayout.LayoutParams(0,-2,1));row.setTag(new View[]{art,title});
                 }
-                String[] item=getItem(pos);title.setText(item[0]+("https://subbota.tv/".equals(item[1])||"https://2x2tv.ru/".equals(item[1])?"  •  сайт канала":"  •  веб-эфир"));ArtworkLoader.bind(art,item[2]);return row;
+                String[] item=getItem(pos);title.setText(item[0]+"  •  сайт / веб-эфир");ArtworkLoader.bind(art,item[2]);return row;
             }
         });
         AlertDialog dialog=new AlertDialog.Builder(activity).setTitle("Веб-эфиры и сайты каналов")
             .setView(list).setNegativeButton("Назад",null).create();
         list.setOnItemClickListener((parent,view,pos,id)->{
-            if(pos<0||pos>=ROWS.length)return;
-            new AlertDialog.Builder(activity).setTitle(ROWS[pos][0])
+            if(pos<0||pos>=rows.size())return;String[] selected=rows.get(pos);
+            new AlertDialog.Builder(activity).setTitle(selected[0])
                 .setMessage("Откроется сайт вещателя или сервиса во внешнем браузере. Возможны ограничения по региону, авторизация или подписка. Это не IPTV-поток.")
                 .setNegativeButton("Отмена",null).setPositiveButton("Открыть сайт",(d,w)->{
-                    try{activity.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(ROWS[pos][1])));}
+                    try{activity.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(selected[1])));}
                     catch(android.content.ActivityNotFoundException e){Toast.makeText(activity,"Нет приложения для открытия сайта",Toast.LENGTH_LONG).show();}
                 }).show();
         });

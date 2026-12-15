@@ -10,14 +10,10 @@ import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.*;
-import java.io.File;
 import java.util.*;
-import java.util.concurrent.*;
 
 /** Offline-first launch surface. Only explicit clicks open a provider or start a player. */
 public final class StartActivity extends Activity {
-    private final ExecutorService worker=Executors.newSingleThreadExecutor();
-    private Future<?> pending;private int generation;private boolean active;
     private LinearLayout recentRow,openRow,recentShelf;
     private TextView recentNote,openNote;
     private Button tv;
@@ -62,22 +58,10 @@ public final class StartActivity extends Activity {
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(76),1);lp.setMargins(0,0,dp(8),dp(6));parent.addView(b,lp);
     }
     private void fill(){
-        int request=++generation;if(pending!=null)pending.cancel(true);
         List<ArchiveRecent.Entry> entries=ArchiveRecent.decode(getSharedPreferences("archive_recent",MODE_PRIVATE).getString("entries","")).entries();
         recentRow.removeAllViews();recentShelf.setVisibility(entries.isEmpty()?View.GONE:View.VISIBLE);recentNote.setText("Возобновление после проверки источника");
         for(ArchiveRecent.Entry e:entries.subList(0,Math.min(3,entries.size())))card(recentRow,e.title,HomeShelf.time(e.position),()->startActivity(new Intent(this,TorrentActivity.class).putExtra("archive_id",e.id).putExtra("recent_digest",e.digest).putExtra("recent_index",e.index)));
-        Set<String> excluded=new HashSet<>();for(ArchiveRecent.Entry e:entries)excluded.add(e.id);
         openRow.removeAllViews();openNote.setText("Свободные фильмы • без подписки");for(OpenCinema.Entry item:OpenCinema.starters().subList(0,Math.min(3,OpenCinema.starters().size())))card(openRow,item.title,item.year+" • смотреть",()->startActivity(new Intent(this,CinemaActivity.class).putExtra("series",false).putExtra("open_entry",item.id)));
-        pending=worker.submit(()->{
-            CatalogCache.Snapshot snap=CatalogCache.read(new File(getCacheDir(),"catalog-v1"),"Internet Archive",false,System.currentTimeMillis());
-            List<CatalogCache.Row> picks=snap==null?Collections.emptyList():HomeShelf.choose(snap.rows,excluded,r->r.id,3);
-            runOnUiThread(()->{
-                if(!active||isDestroyed()||request!=generation)return;
-                // Keep the built-in selection visible even when remote catalogue cache is absent.
-            });
-        });
     }
-    @Override protected void onResume(){super.onResume();active=true;fill();}
-    @Override protected void onPause(){active=false;generation++;if(pending!=null)pending.cancel(true);super.onPause();}
-    @Override protected void onDestroy(){generation++;if(pending!=null)pending.cancel(true);worker.shutdownNow();super.onDestroy();}
+    @Override protected void onResume(){super.onResume();fill();}
 }

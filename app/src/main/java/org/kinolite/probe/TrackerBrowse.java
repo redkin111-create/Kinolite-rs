@@ -103,9 +103,9 @@ final class TrackerBrowse {
                 if(found.isEmpty()){partial=true;continue;}pages.add(found);
                 String following=CatalogPaging.rutracker(url,links(doc,"#pagination a[href], .pagination a[href], a[rel=next][href]"));
                 if(following!=null&&next.size()<2&&next.stream().noneMatch(n->n.next.equals(following)))next.add(new Page(following,false));
-            }catch(IOException e){cancelled();partial=true;}
+            }catch(IOException e){cancelled();partial=true;failure=e;}
         }
-        if(pages.isEmpty())throw new IOException("source unavailable or empty");
+        if(pages.isEmpty()){if(failure!=null)throw failure;throw new IOException("source unavailable or empty");}
         partial=extraPages(budget,next,pages,series)||partial;
         return new Result(CatalogPaging.interleave(pages,CatalogCache.MAX_ROWS,r->r.id),partial);
     }
