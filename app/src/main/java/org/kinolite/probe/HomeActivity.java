@@ -122,7 +122,7 @@ public final class HomeActivity extends Activity {
         LinearLayout.LayoutParams groupParams=new LinearLayout.LayoutParams(dp(128),dp(40));groupParams.setMargins(dp(6),0,dp(6),0);
         groupButton.setSingleLine(true);groupButton.setEllipsize(android.text.TextUtils.TruncateAt.END);
         toolbar.addView(groupButton,groupParams);
-        lastChannelButton=TvUi.button(this,"Последний канал");lastChannelButton.setSingleLine(true);lastChannelButton.setEllipsize(android.text.TextUtils.TruncateAt.END);lastChannelButton.setVisibility(View.GONE);toolbar.addView(lastChannelButton,new LinearLayout.LayoutParams(dp(140),dp(40)));
+        lastChannelButton=TvUi.button(this,"Последний канал");lastChannelButton.setSingleLine(true);lastChannelButton.setEllipsize(android.text.TextUtils.TruncateAt.END);lastChannelButton.setVisibility(View.GONE);
         guide=label("",14,Color.LTGRAY);
         guide.setVisibility(View.GONE);
         guide.setMaxLines(3);
@@ -146,7 +146,10 @@ public final class HomeActivity extends Activity {
         });
         toolbar.addView(search,new LinearLayout.LayoutParams(0,dp(40),1));
         panel.addView(toolbar,new LinearLayout.LayoutParams(-1,dp(44)));
-        panel.addView(status);panel.addView(guide);
+        LinearLayout channelInfo=new LinearLayout(this);channelInfo.setGravity(Gravity.CENTER_VERTICAL);
+        channelInfo.addView(status,new LinearLayout.LayoutParams(0,-2,1));
+        channelInfo.addView(lastChannelButton,new LinearLayout.LayoutParams(dp(180),dp(36)));
+        panel.addView(channelInfo,new LinearLayout.LayoutParams(-1,-2));panel.addView(guide);
         backToSeries=tab("К сериалам",NativeCore.SERIES);
         backToSeries.setOnClickListener(v->showSection(NativeCore.SERIES));panel.addView(backToSeries);
         list=new ListView(this); list.setChoiceMode(ListView.CHOICE_MODE_SINGLE);list.setItemsCanFocus(false);
@@ -169,7 +172,7 @@ public final class HomeActivity extends Activity {
             }
         });
         list.setOnItemLongClickListener((parent,view,position,id)->{
-            if(section!=NativeCore.CHANNELS||position<0||position>=visibleItems.size())return false;
+            if(section!=NativeCore.CHANNELS||importing||position<0||position>=visibleItems.size())return false;
             CatalogSnapshot.Item item=visibleItems.get(position);String key=channelKeys.get(item.id);
             boolean pinned=key!=null&&ChannelPreferences.favorites(this).contains(key);
             String[] actions=key==null?new String[]{"Программа передач"}:new String[]{"Программа передач",pinned?"Убрать из избранного":"В избранное"};
@@ -214,7 +217,7 @@ public final class HomeActivity extends Activity {
         if(pending!=null) pending.cancel(true);
         worker.purge();
         importM3u.setVisibility(kind==NativeCore.CHANNELS?View.VISIBLE:View.GONE);
-        groupButton.setVisibility(View.GONE);
+        groupButton.setVisibility(View.GONE);lastChannelButton.setVisibility(View.GONE);channelKeys=java.util.Collections.emptyMap();
         search.setVisibility(kind==NativeCore.EPISODES?View.GONE:View.VISIBLE);
         backToSeries.setVisibility(kind==NativeCore.EPISODES?View.VISIBLE:View.GONE);
         more.setVisibility(View.GONE);
@@ -230,7 +233,8 @@ public final class HomeActivity extends Activity {
                 snapshot=data;
                 if(kind==NativeCore.CHANNELS) {
                     if(selectedGroup!=null && data.items.stream().noneMatch(i->selectedGroup.equals(i.group))) selectedGroup=null;
-                    groupButton.setVisibility(data.items.stream().anyMatch(i->!i.group.isEmpty())?View.VISIBLE:View.GONE);
+                    channelKeys=ChannelPins.unique(data.items);
+                    groupButton.setVisibility("ok".equals(data.status)?View.VISIBLE:View.GONE);
                 }
                 renderRows(kind);
                 if(kind!=NativeCore.CHANNELS||!"ok".equals(data.status)){status.setText(message(data));status.setVisibility(status.length()>0?View.VISIBLE:View.GONE);}
@@ -251,7 +255,7 @@ public final class HomeActivity extends Activity {
         visibleItems.clear();
         ArrayList<String> labels=new ArrayList<>();
         java.util.Set<String> pinned=java.util.Collections.emptySet();
-        if(kind==NativeCore.CHANNELS){channelKeys=ChannelPins.unique(snapshot.items);pinned=ChannelPins.ids(channelKeys,ChannelPreferences.favorites(this));}
+        if(kind==NativeCore.CHANNELS)pinned=ChannelPins.ids(channelKeys,ChannelPreferences.favorites(this));
         for(CatalogSnapshot.Item item:snapshot.items) {
             if(kind==NativeCore.CHANNELS&&(!ChannelNavigation.matches(item,selectedGroup,channelQuery)||(favoritesOnly&&!pinned.contains(item.id))))continue;
             visibleItems.add(item);

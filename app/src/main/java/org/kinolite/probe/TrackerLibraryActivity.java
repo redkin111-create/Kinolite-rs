@@ -60,7 +60,7 @@ public final class TrackerLibraryActivity extends Activity {
         Button open=TvUi.button(this,"Открытое кино");open.setOnClickListener(v->startActivity(new Intent(this,CinemaActivity.class).putExtra("series",series)));controls.addView(open,new LinearLayout.LayoutParams(dp(138),dp(42)));
         Button file=TvUi.button(this,"Свой файл");file.setOnClickListener(v->startActivity(new Intent(this,TorrentActivity.class)));controls.addView(file,new LinearLayout.LayoutParams(dp(105),dp(42)));root.addView(controls);
         LinearLayout tabs=new LinearLayout(this);tabs.setGravity(Gravity.CENTER_VERTICAL);
-        section=TvUi.label(this,"Каталог",19,Color.WHITE);section.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        section=TvUi.label(this,"Каталог",19,Color.WHITE);section.setTypeface(Typeface.DEFAULT,Typeface.BOLD);section.setSingleLine(true);section.setEllipsize(TextUtils.TruncateAt.END);
         tabs.addView(section,new LinearLayout.LayoutParams(0,dp(42),1));
         sort=TvUi.button(this,popular?"По сидам":"По источникам");sort.setOnClickListener(v->{popular=!popular;sort.setText(popular?"По сидам":"По источникам");render();});tabs.addView(sort,new LinearLayout.LayoutParams(dp(130),dp(38)));
         Button qualities=TvUi.button(this,quality==0?"Качество":quality+"p");qualities.setOnClickListener(v->{
@@ -68,14 +68,13 @@ public final class TrackerLibraryActivity extends Activity {
             new AlertDialog.Builder(this).setTitle("Качество по названию раздачи").setItems(names,(d,i)->{quality=values[i];qualities.setText(quality==0?"Качество":quality+"p");render();}).setNegativeButton("Назад",null).show();
         });tabs.addView(qualities,new LinearLayout.LayoutParams(dp(100),dp(38)));
         saved=TvUi.button(this,savedOnly?"Все":"Избранное");saved.setOnClickListener(v->{savedOnly=!savedOnly;saved.setText(savedOnly?"Все":"Избранное");render();});tabs.addView(saved,new LinearLayout.LayoutParams(dp(112),dp(38)));
-        Button similar=TvUi.button(this,"Похожие");similar.setOnClickListener(v->similar());tabs.addView(similar,new LinearLayout.LayoutParams(dp(95),dp(38)));root.addView(tabs);
-        LinearLayout sourceBar=new LinearLayout(this);
-        Button source=TvUi.button(this,sourceFilter.isEmpty()?"Все источники":sourceFilter);
+        Button similar=TvUi.button(this,"Похожие");similar.setOnClickListener(v->similar());tabs.addView(similar,new LinearLayout.LayoutParams(dp(95),dp(38)));
+        Button source=TvUi.button(this,sourceFilter.isEmpty()?"Источники":sourceFilter);source.setSingleLine(true);source.setEllipsize(TextUtils.TruncateAt.END);
         source.setOnClickListener(v->{
             String[] options=series?new String[]{"Все источники","Rutor","RuTracker"}:new String[]{"Все источники","Rutor","RuTracker","Internet Archive"};
-            new AlertDialog.Builder(this).setTitle("Источник каталога").setItems(options,(d,n)->{sourceFilter=n==0?"":options[n];source.setText(options[n]);render();}).setNegativeButton("Назад",null).show();
+            new AlertDialog.Builder(this).setTitle("Источник каталога").setItems(options,(d,n)->{sourceFilter=n==0?"":options[n];source.setText(n==0?"Источники":options[n]);render();}).setNegativeButton("Назад",null).show();
         });
-        sourceBar.addView(source,new LinearLayout.LayoutParams(-1,dp(36)));root.addView(sourceBar);
+        tabs.addView(source,new LinearLayout.LayoutParams(dp(106),dp(38)));root.addView(tabs);
         status=TvUi.label(this,"",12,TvUi.MUTED);status.setMaxLines(2);root.addView(status);
         FrameLayout content=new FrameLayout(this);
         grid=new GridView(this);grid.setNumColumns(GridView.AUTO_FIT);grid.setColumnWidth(dp(145));grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);grid.setHorizontalSpacing(dp(10));grid.setVerticalSpacing(dp(10));grid.setPadding(dp(2),dp(8),dp(2),dp(8));grid.setClipToPadding(false);
@@ -90,6 +89,7 @@ public final class TrackerLibraryActivity extends Activity {
     private void cancel(){generation++;for(Future<?> f:tasks)f.cancel(true);tasks.clear();pool.purge();refreshing=false;}
     private void load(boolean force){
         if(force&&refreshing)return;
+        if(force)metadata.entrySet().removeIf(e->e.getValue()==null);
         cancel();int token=generation;refreshing=true;
         long now=System.currentTimeMillis();
         fetchedAt.entrySet().removeIf(e->!CatalogCache.usable(e.getValue(),now));
@@ -203,7 +203,7 @@ public final class TrackerLibraryActivity extends Activity {
         token.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(2048)});
         new AlertDialog.Builder(this).setTitle("Постеры и описания TMDB")
             .setMessage("Необязательно. Введите собственный API Read Access Token. Он хранится только до завершения процесса приложения. Публичные метаданные кэшируются до 7 суток, токен не сохраняется. Данные и постеры предоставлены TMDB; проект не связан с TMDB.")
-            .setView(token).setNegativeButton("Отмена",null).setNeutralButton("Отключить",(d,w)->setCredential(""))
+            .setView(token).setNegativeButton("Отмена",null).setNeutralButton("Отключить запросы",(d,w)->setCredential(""))
             .setPositiveButton("Применить",(d,w)->{
                 String v=token.getText().toString().trim();token.setText("");
                 if(!v.matches("[A-Za-z0-9._~-]{20,2048}")){Toast.makeText(this,"Некорректный токен",Toast.LENGTH_SHORT).show();return;}

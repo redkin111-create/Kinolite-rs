@@ -184,7 +184,7 @@ public final class IptvActivity extends Activity {
         select(next);
     }
     private void refreshDrawer(){
-        channelList.setAdapter(TvUi.channels(this,new ArrayList<>(channels)));
+        channelList.setAdapter(TvUi.channels(this,new ArrayList<>(channels),ChannelPins.ids(channelKeys,ChannelPreferences.favorites(this))));
         int i=ChannelNavigation.index(channels,id);channelList.requestFocus();
         if(i>=0){channelList.setItemChecked(i,true);channelList.setSelection(i);}
     }

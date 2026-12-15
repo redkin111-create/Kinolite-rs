@@ -95,13 +95,12 @@ final class SinglePlayer implements Player.Listener {
         }
         retries++;
         final int request=generation;
-        final boolean wasPlaying=player.getPlayWhenReady();
         events.status("Повтор подключения "+retries+"/"+PlaybackOrder.MAX_RETRIES);
         retry=()-> {
             retry=null;
             if(closed||!active||request!=generation) return;
             if(liveWindow) player.seekToDefaultPosition();
-            player.prepare();player.setPlayWhenReady(wasPlaying);
+            player.prepare(); // Keep the user's current playWhenReady, including changes while retry was pending.
         };
         handler.postDelayed(retry,delay);
     }

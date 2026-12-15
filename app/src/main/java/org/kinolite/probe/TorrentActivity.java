@@ -205,13 +205,14 @@ public final class TorrentActivity extends Activity {
         if(descriptorId==null||fileKey==null||player==null)return;
         if(!TorrentResume.shouldSave(player.hasRenderedFrame(),ended))return;
         long position=ended?0:player.position();
-        if(position!=lastSaved||ended||(!historyId.equals(descriptorId)&&history().get(descriptorId,fileKey)>0)){
+        boolean changed=position!=lastSaved||ended;
+        if(changed||(!historyId.equals(descriptorId)&&history().get(descriptorId,fileKey)>0)){
             ResumeHistory h=history();h.save(historyId,fileKey,position,-1,ended,false);
             if(!historyId.equals(descriptorId))h.save(descriptorId,fileKey,0,-1,true,false);
             getSharedPreferences("torrent_history",MODE_PRIVATE).edit().putString("positions",h.encode()).apply();
             lastSaved=position;
         }
-        if(activeArchiveId!=null&&selectedFile>=0){
+        if(changed&&activeArchiveId!=null&&selectedFile>=0){
             android.content.SharedPreferences prefs=getSharedPreferences("archive_recent",MODE_PRIVATE);
             ArchiveRecent recent=ArchiveRecent.decode(prefs.getString("entries",""));
             recent.save(activeArchiveId,descriptorId,selectedFile,title.getText().toString(),position,System.currentTimeMillis());
