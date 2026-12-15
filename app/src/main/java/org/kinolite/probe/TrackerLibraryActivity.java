@@ -37,6 +37,7 @@ public final class TrackerLibraryActivity extends Activity {
     private ArrayAdapter<TrackerLibrary.Work> adapter;
     @Override public void onCreate(Bundle state){
         super.onCreate(state);series=getIntent().getBooleanExtra("series",false);
+        savedOnly=getIntent().getBooleanExtra("saved",false);
         if(state!=null){popular=state.getBoolean("popular",true);savedOnly=state.getBoolean("saved",false);quality=state.getInt("quality",0);}
         favorites.addAll(getPreferences(MODE_PRIVATE).getStringSet("favorites",Collections.emptySet()));
         metaPool.allowCoreThreadTimeOut(true);pool.allowCoreThreadTimeOut(true);
@@ -261,13 +262,22 @@ public final class TrackerLibraryActivity extends Activity {
     }
     private void details(TrackerLibrary.Work work){
         MovieMetadata.Entry m=metadata.get(work.first.key());TrackerLibrary.Release a=archive(work);
-        String description=m==null||m.overview.isEmpty()?"Описание пока отсутствует.":m.overview+"\n\nДанные: TMDB";
-        String[] actions=a!=null?new String[]{"Смотреть открытую раздачу",favorites.contains(work.first.key())?"Убрать из избранного":"В избранное","Варианты источников"}:
-            new String[]{"Варианты источников","Найти разрешённую раздачу",favorites.contains(work.first.key())?"Убрать из избранного":"В избранное"};
-        new AlertDialog.Builder(this).setTitle(work.first.title).setMessage(description).setPositiveButton("Действия",(d,w)->new AlertDialog.Builder(this).setTitle(work.first.title).setItems(actions,(x,n)->{
-            if(a!=null){if(n==0)startActivity(new Intent(this,TorrentActivity.class).putExtra("archive_id",a.id));else if(n==1)toggle(work);else variants(work);}
-            else{if(n==0)variants(work);else if(n==1)startActivity(new Intent(this,TorrentActivity.class).putExtra("archive_query",work.first.title));else toggle(work);}
-        }).setNegativeButton("Назад",null).show()).setNegativeButton("Назад",null).show();
+        ScrollView scroll=new ScrollView(this);LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.HORIZONTAL);body.setPadding(dp(16),dp(8),dp(16),dp(8));
+        FrameLayout cover=new FrameLayout(this);cover.setBackground(TvUi.shape(this,TvUi.SURFACE,Color.TRANSPARENT));cover.setClipToOutline(true);
+        TextView fallback=TvUi.label(this,work.first.title,18,TvUi.MUTED);fallback.setGravity(Gravity.CENTER);fallback.setMaxLines(5);fallback.setPadding(dp(8),dp(8),dp(8),dp(8));cover.addView(fallback,new FrameLayout.LayoutParams(-1,-1));
+        ImageView poster=new ImageView(this);poster.setScaleType(ImageView.ScaleType.CENTER_CROP);cover.addView(poster,new FrameLayout.LayoutParams(-1,-1));ArtworkLoader.bind(poster,m==null?"":m.poster);
+        body.addView(cover,new LinearLayout.LayoutParams(dp(124),dp(180)));
+        LinearLayout info=new LinearLayout(this);info.setOrientation(LinearLayout.VERTICAL);info.setPadding(dp(14),0,0,0);
+        TextView name=TvUi.label(this,work.first.title,22,Color.WHITE);name.setTypeface(Typeface.DEFAULT,Typeface.BOLD);info.addView(name);
+        TextView facts=TvUi.label(this,(work.first.year.isEmpty()?"":work.first.year+"  /  ")+(work.first.series?"Сериал":"Фильм")+"  /  "+work.sources(),14,TvUi.MUTED);info.addView(facts);
+        TextView availability=TvUi.label(this,a!=null?"Открытая раздача: источник проверяется перед запуском.":"Сведения каталога. Возможность просмотра не подтверждена.",14,TvUi.MUTED);availability.setPadding(0,dp(8),0,dp(6));info.addView(availability);
+        TextView description=TvUi.label(this,m==null||m.overview.isEmpty()?"Описание пока отсутствует.":m.overview+"\n\nДанные: TMDB",15,Color.WHITE);info.addView(description);
+        body.addView(info,new LinearLayout.LayoutParams(0,-2,1));scroll.addView(body);
+        AlertDialog d=new AlertDialog.Builder(this).setView(scroll)
+            .setPositiveButton(a!=null?"Смотреть":"Варианты",(dialog,w)->{if(a!=null)startActivity(new Intent(this,TorrentActivity.class).putExtra("archive_id",a.id));else variants(work);})
+            .setNeutralButton(favorites.contains(work.first.key())?"Убрать":"В избранное",(dialog,w)->toggle(work))
+            .setNegativeButton("Назад",null).create();
+        d.show();
     }
     private void variants(TrackerLibrary.Work work){
         String[] labels=new String[work.releases.size()];
