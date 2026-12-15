@@ -48,33 +48,17 @@ public final class TrackerLibraryActivity extends Activity {
         Button back=TvUi.button(this,"Назад");back.setOnClickListener(v->finish());bar.addView(back,new LinearLayout.LayoutParams(dp(78),dp(42)));
         TextView heading=TvUi.label(this,series?"Сериалы":"Фильмы",26,Color.WHITE);heading.setTypeface(Typeface.DEFAULT,Typeface.BOLD);heading.setPadding(dp(12),0,0,0);bar.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
         Button refresh=TvUi.button(this,"Обновить");refresh.setOnClickListener(v->load(true));bar.addView(refresh,new LinearLayout.LayoutParams(dp(102),dp(42)));
-        art=TvUi.button(this,"TMDB");art.setOnClickListener(v->credentials());bar.addView(art,new LinearLayout.LayoutParams(dp(82),dp(42)));
-        Button recent=TvUi.button(this,"Продолжить");recent.setOnClickListener(v->recent());bar.addView(recent,new LinearLayout.LayoutParams(dp(112),dp(42)));
+        Button menu=TvUi.button(this,"Фильтры");menu.setOnClickListener(v->catalogMenu());LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(100),dp(42));mp.setMargins(dp(8),0,0,0);bar.addView(menu,mp);
         root.addView(bar);
-        LinearLayout controls=new LinearLayout(this);controls.setGravity(Gravity.CENTER_VERTICAL);query=new EditText(this);query.setSingleLine(true);query.setTextColor(Color.WHITE);query.setTextSize(15);query.setHint("Название в каталоге");query.setHintTextColor(TvUi.MUTED);
+        LinearLayout controls=new LinearLayout(this);controls.setGravity(Gravity.CENTER_VERTICAL);controls.setPadding(0,dp(8),0,dp(8));
+        query=new EditText(this);query.setSingleLine(true);query.setTextColor(Color.WHITE);query.setTextSize(15);query.setHint("Поиск по названию");query.setHintTextColor(TvUi.MUTED);
         query.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(128)});
         if(state!=null)query.setText(state.getString("query",""));
         query.setImeOptions(EditorInfo.IME_ACTION_SEARCH);query.setOnEditorActionListener((v,a,e)->{if(a!=EditorInfo.IME_ACTION_SEARCH)return false;render();return true;});
         controls.addView(query,new LinearLayout.LayoutParams(0,dp(42),1));
         Button find=TvUi.button(this,"Найти");find.setOnClickListener(v->render());controls.addView(find,new LinearLayout.LayoutParams(dp(76),dp(42)));
-        Button open=TvUi.button(this,"Открытое кино");open.setOnClickListener(v->startActivity(new Intent(this,CinemaActivity.class).putExtra("series",series)));controls.addView(open,new LinearLayout.LayoutParams(dp(138),dp(42)));
-        Button file=TvUi.button(this,"Свой файл");file.setOnClickListener(v->startActivity(new Intent(this,TorrentActivity.class)));controls.addView(file,new LinearLayout.LayoutParams(dp(105),dp(42)));root.addView(controls);
-        LinearLayout tabs=new LinearLayout(this);tabs.setGravity(Gravity.CENTER_VERTICAL);
-        section=TvUi.label(this,"Каталог",19,Color.WHITE);section.setTypeface(Typeface.DEFAULT,Typeface.BOLD);section.setSingleLine(true);section.setEllipsize(TextUtils.TruncateAt.END);
-        tabs.addView(section,new LinearLayout.LayoutParams(0,dp(42),1));
-        sort=TvUi.button(this,popular?"По сидам":"По источникам");sort.setOnClickListener(v->{popular=!popular;sort.setText(popular?"По сидам":"По источникам");render();});tabs.addView(sort,new LinearLayout.LayoutParams(dp(130),dp(38)));
-        Button qualities=TvUi.button(this,quality==0?"Качество":quality+"p");qualities.setOnClickListener(v->{
-            String[] names={"Любое","480p","576p","720p","1080p","2160p"};int[] values={0,480,576,720,1080,2160};
-            new AlertDialog.Builder(this).setTitle("Качество по названию раздачи").setItems(names,(d,i)->{quality=values[i];qualities.setText(quality==0?"Качество":quality+"p");render();}).setNegativeButton("Назад",null).show();
-        });tabs.addView(qualities,new LinearLayout.LayoutParams(dp(100),dp(38)));
-        saved=TvUi.button(this,savedOnly?"Все":"Избранное");saved.setOnClickListener(v->{savedOnly=!savedOnly;saved.setText(savedOnly?"Все":"Избранное");render();});tabs.addView(saved,new LinearLayout.LayoutParams(dp(112),dp(38)));
-        Button similar=TvUi.button(this,"Похожие");similar.setOnClickListener(v->similar());tabs.addView(similar,new LinearLayout.LayoutParams(dp(95),dp(38)));
-        Button source=TvUi.button(this,sourceFilter.isEmpty()?"Источники":sourceFilter);source.setSingleLine(true);source.setEllipsize(TextUtils.TruncateAt.END);
-        source.setOnClickListener(v->{
-            String[] options=series?new String[]{"Все источники","Rutor","RuTracker"}:new String[]{"Все источники","Rutor","RuTracker","Internet Archive"};
-            new AlertDialog.Builder(this).setTitle("Источник каталога").setItems(options,(d,n)->{sourceFilter=n==0?"":options[n];source.setText(n==0?"Источники":options[n]);render();}).setNegativeButton("Назад",null).show();
-        });
-        tabs.addView(source,new LinearLayout.LayoutParams(dp(106),dp(38)));root.addView(tabs);
+        Button open=TvUi.button(this,"Открытое кино");open.setOnClickListener(v->startActivity(new Intent(this,CinemaActivity.class).putExtra("series",series)));LinearLayout.LayoutParams op=new LinearLayout.LayoutParams(dp(145),dp(42));op.setMargins(dp(8),0,0,0);controls.addView(open,op);root.addView(controls);
+        section=TvUi.label(this,"Каталог",19,Color.WHITE);section.setTypeface(Typeface.DEFAULT,Typeface.BOLD);section.setSingleLine(true);root.addView(section);
         status=TvUi.label(this,"",12,TvUi.MUTED);status.setMaxLines(2);root.addView(status);
         FrameLayout content=new FrameLayout(this);
         grid=new GridView(this);grid.setNumColumns(GridView.AUTO_FIT);grid.setColumnWidth(dp(145));grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);grid.setHorizontalSpacing(dp(10));grid.setVerticalSpacing(dp(10));grid.setPadding(dp(2),dp(8),dp(2),dp(8));grid.setClipToPadding(false);
@@ -84,6 +68,21 @@ public final class TrackerLibraryActivity extends Activity {
         content.addView(grid,new FrameLayout.LayoutParams(-1,-1));
         empty=TvUi.label(this,"Загрузка каталога…",18,TvUi.MUTED);empty.setGravity(Gravity.CENTER);content.addView(empty,new FrameLayout.LayoutParams(-1,-1));grid.setEmptyView(empty);
         root.addView(content,new LinearLayout.LayoutParams(-1,0,1));SafeInsets.apply(root);setContentView(root);
+    }
+    private void catalogMenu(){
+        String[] options={popular?"Сортировать по источникам":"Сортировать по сидам",quality==0?"Качество: любое":"Качество: "+quality+"p",savedOnly?"Все записи":"Избранное","Похожие",sourceFilter.isEmpty()?"Все источники":"Источник: "+sourceFilter,"Метаданные TMDB","Продолжить просмотр","Мой файл или ссылка"};
+        new AlertDialog.Builder(this).setTitle("Фильтры и действия").setItems(options,(d,n)->{
+            switch(n){
+                case 0:popular=!popular;render();break;
+                case 1:{int[] q={0,480,576,720,1080,2160};new AlertDialog.Builder(this).setTitle("Качество").setItems(new String[]{"Любое","480p","576p","720p","1080p","2160p"},(x,k)->{quality=q[k];render();}).setNegativeButton("Назад",null).show();break;}
+                case 2:savedOnly=!savedOnly;render();break;
+                case 3:similar();break;
+                case 4:{String[] sources=series?new String[]{"Все источники","Rutor","RuTracker"}:new String[]{"Все источники","Rutor","RuTracker","Internet Archive"};new AlertDialog.Builder(this).setTitle("Источник").setItems(sources,(x,k)->{sourceFilter=k==0?"":sources[k];render();}).setNegativeButton("Назад",null).show();break;}
+                case 5:credentials();break;
+                case 6:recent();break;
+                case 7:startActivity(new Intent(this,TorrentActivity.class));break;
+            }
+        }).setNegativeButton("Назад",null).show();
     }
     private int dp(int x){return TvUi.dp(this,x);}
     private void cancel(){generation++;for(Future<?> f:tasks)f.cancel(true);tasks.clear();pool.purge();refreshing=false;}
@@ -156,7 +155,7 @@ public final class TrackerLibraryActivity extends Activity {
                 if(Thread.currentThread().isInterrupted())return;
                 publish(name,token,result,result.size()+" записей"+note,true,saved);
             }catch(Exception e){
-                if(!Thread.currentThread().isInterrupted())publish(name,token,null,"недоступен",true,0);
+                if(!Thread.currentThread().isInterrupted())publish(name,token,null,CatalogFailure.describe(e),true,0);
             }
         }));}catch(RejectedExecutionException e){publish(name,token,null,"занят, повторите обновление",true,0);}
     }
@@ -260,7 +259,7 @@ public final class TrackerLibraryActivity extends Activity {
         StringBuilder text=new StringBuilder();for(Map.Entry<String,String> s:states.entrySet()){if(text.length()>0)text.append("   ");text.append(s.getKey()).append(": ").append(s.getValue());}
         text.append("   |   ").append(works.size()).append(" произведений");if(!MovieMetadata.token.isEmpty())text.append("   |   TMDB");
         status.setText(text);
-        empty.setText(refreshing?"Загрузка каталога…":savedOnly?"Здесь появятся сохранённые произведения":query.length()>0?"Ничего не найдено в загруженных записях":"Нет доступных записей. Обновите каталог или откройте свой файл.");
+        empty.setText(refreshing?"Загрузка каталога…":savedOnly?"Здесь появятся сохранённые произведения":query.length()>0?"Ничего не найдено в загруженных записях":"Нет записей от этих источников. Откройте «Открытое кино» или проверьте состояние подключения.");
         adapter=new ArrayAdapter<TrackerLibrary.Work>(this,0,new ArrayList<>(works)){
             @Override public View getView(int pos,View recycled,ViewGroup parent){
                 LinearLayout card;ImageView image;TextView fallback,title,meta;

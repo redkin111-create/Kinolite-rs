@@ -36,7 +36,7 @@ jobs:
           jar="$(find "$HOME/.gradle/caches/modules-2/files-2.1/org.jsoup/jsoup/1.18.3" -name 'jsoup-1.18.3.jar' -print -quit)"
           test -f "$jar"
           mkdir -p /tmp/kinolite-parser-checks
-          javac --release 17 -cp "$jar" -d /tmp/kinolite-parser-checks app/src/main/java/org/kinolite/probe/{TrackerBrowse,TrackerLibrary,PlaylistInput,CatalogCache,CatalogRefresh,CatalogPaging}.java tools/TrackerBrowseTest.java
+          javac --release 17 -cp "$jar" -d /tmp/kinolite-parser-checks app/src/main/java/org/kinolite/probe/{TrackerBrowse,TrackerLibrary,PlaylistInput,CatalogCache,CatalogRefresh,CatalogPaging,CatalogFailure}.java tools/TrackerBrowseTest.java
           java -cp "/tmp/kinolite-parser-checks:$jar" org.kinolite.probe.TrackerBrowseTest
       - name: Check packaged native ABI and alignment
         run: |

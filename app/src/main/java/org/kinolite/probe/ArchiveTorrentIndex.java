@@ -99,7 +99,7 @@ final class ArchiveTorrentIndex {
                     String loc=c.getHeaderField("Location");if(loc==null)throw new IOException("redirect");
                     uri=PlaylistInput.sourceUri(uri.resolve(loc).toString());continue;
                 }
-                if(code!=200||c.getContentLengthLong()>limit)throw new IOException("network");
+                CatalogFailure.checkHttp(code);if(c.getContentLengthLong()>limit)throw new PlaylistInput.TooLarge();
                 try(InputStream in=c.getInputStream()){return PlaylistInput.read(in,limit,System.nanoTime()+TimeUnit.SECONDS.toNanos(16));}
             }finally{c.disconnect();}
         }

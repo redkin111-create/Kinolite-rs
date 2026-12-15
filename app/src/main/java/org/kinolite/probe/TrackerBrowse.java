@@ -66,7 +66,7 @@ final class TrackerBrowse {
         }return partial;
     }
     static Result rutor(boolean series)throws Exception{
-        Budget budget=new Budget(4);List<List<TrackerLibrary.Release>> pages=new ArrayList<>();List<Page> next=new ArrayList<>();boolean partial=false;
+        Budget budget=new Budget(4);List<List<TrackerLibrary.Release>> pages=new ArrayList<>();List<Page> next=new ArrayList<>();boolean partial=false;IOException failure=null;
         for(String path:series?new String[]{"/seriali","/browse/0/16/0/0"}:new String[]{"/kino","/nashe_kino"}){
             cancelled();
             try{
@@ -75,9 +75,9 @@ final class TrackerBrowse {
                 if(rows.isEmpty()){partial=true;continue;}pages.add(rows);
                 String following=CatalogPaging.rutor(url,links(doc,"p[align=center] a[href], a[rel=next][href]"));
                 if(following!=null&&next.stream().noneMatch(n->n.next.equals(following)))next.add(new Page(following,true));
-            }catch(IOException e){cancelled();partial=true;}
+            }catch(IOException e){cancelled();partial=true;failure=e;}
         }
-        if(pages.isEmpty())throw new IOException("source unavailable or empty");
+        if(pages.isEmpty()){if(failure!=null)throw failure;throw new IOException("source unavailable or empty");}
         partial=extraPages(budget,next,pages,series)||partial;
         return new Result(CatalogPaging.interleave(pages,CatalogCache.MAX_ROWS,r->r.id),partial);
     }
@@ -85,7 +85,7 @@ final class TrackerBrowse {
         Budget budget=new Budget(9);Document index=budget.get(TR+"/forum/index.php?map=0");
         LinkedHashSet<String> ids=forums(index,series);
         if(ids.isEmpty())throw new IOException("no public film/series categories");
-        List<List<TrackerLibrary.Release>> pages=new ArrayList<>();List<Page> next=new ArrayList<>();int attempted=0;boolean partial=false;
+        List<List<TrackerLibrary.Release>> pages=new ArrayList<>();List<Page> next=new ArrayList<>();int attempted=0;boolean partial=false;IOException failure=null;
         Set<String> visited=new HashSet<>();
         for(String id:ids){
             if(attempted>=4)break;
@@ -174,7 +174,7 @@ final class TrackerBrowse {
             c.setInstanceFollowRedirects(false);c.setConnectTimeout(5000);c.setReadTimeout(5000);c.setUseCaches(false);
             c.setRequestProperty("User-Agent","KinoLiteRS/0.8 (catalogue reader)");
             c.setRequestProperty("Accept","text/html");c.setRequestProperty("Accept-Encoding","identity");
-            if(c.getResponseCode()!=200||c.getContentLengthLong()>2*1024*1024)throw new IOException("source unavailable");
+            CatalogFailure.checkHttp(c.getResponseCode());if(c.getContentLengthLong()>2*1024*1024)throw new PlaylistInput.TooLarge();
             try(InputStream in=c.getInputStream()){
                 byte[] bytes=PlaylistInput.read(in,2*1024*1024,System.nanoTime()+TimeUnit.SECONDS.toNanos(12));
                 // Jsoup reads the HTML charset declaration, including Windows-1251.

@@ -43,6 +43,8 @@ final class OpenCinema {
         ArrayList<Entry> list=new ArrayList<>();
         list.add(new Entry("open:bbb","Большой Бак Банни",2008,"Анимационная короткометражка Blender Foundation. Без необходимости русской озвучки.",null,"Big Buck Bunny alt.webm"));
         list.add(new Entry("open:spring","Весна",2019,"Короткометражная анимация о пастушке и её собаке.",thumb("Spring2019AlphaPosterBlender.jpg"),"Spring - Blender Open Movie.webm"));
+        list.add(new Entry("open:elephants","Мечта слонов",2006,"Фантастическая анимационная короткометражка.",null,"Elephants Dream (2006).webm"));
+        list.add(new Entry("open:steel","Слёзы стали",2012,"Научно-фантастический короткометражный фильм.",null,"Tears of Steel 1080p.webm"));
         return list;
     }
     static List<Entry> series(){
@@ -84,6 +86,7 @@ final class OpenCinema {
         return new Page(rows,more);
     }
     static Source resolve(Entry entry)throws Exception{
+        Source pinned=StarterMedia.resolve(entry.id,entry.file);if(pinned!=null)return pinned;
         String file=entry.file;
         if(file==null){
             if(!entry.id.matches("Q[1-9][0-9]{0,15}"))throw new IOException("unknown_work");
@@ -160,7 +163,7 @@ final class OpenCinema {
             c.setInstanceFollowRedirects(false);c.setConnectTimeout(6000);c.setReadTimeout(6000);
             c.setRequestProperty("User-Agent","KinoLiteRS/0.7.3 (https://github.com/redkin111-create/Kinolite-rs)");
             c.setRequestProperty("Accept","application/json");
-            if(c.getResponseCode()!=200||c.getContentLengthLong()>1024*1024)throw new IOException("network");
+            CatalogFailure.checkHttp(c.getResponseCode());if(c.getContentLengthLong()>1024*1024)throw new PlaylistInput.TooLarge();
             try(InputStream in=c.getInputStream()){
                 return new JSONObject(new String(PlaylistInput.read(in,1024*1024,System.nanoTime()+TimeUnit.SECONDS.toNanos(16)),StandardCharsets.UTF_8));
             }
