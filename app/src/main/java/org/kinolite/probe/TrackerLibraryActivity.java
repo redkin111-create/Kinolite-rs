@@ -20,7 +20,7 @@ public final class TrackerLibraryActivity extends Activity {
     private static final String ARCHIVE="Internet Archive";
     private final ThreadPoolExecutor pool=new ThreadPoolExecutor(3,3,10,TimeUnit.SECONDS,new ArrayBlockingQueue<>(3));
     private final Map<String,Long> fetchedAt=new HashMap<>();
-    private File cacheDir; private boolean refreshing;
+    private File cacheDir,metadataDir; private boolean refreshing;
     private final ThreadPoolExecutor metaPool=new ThreadPoolExecutor(2,2,10,TimeUnit.SECONDS,new ArrayBlockingQueue<>(20));
     private final List<Future<?>> tasks=new ArrayList<>();
     private final List<TrackerLibrary.Release> rows=new ArrayList<>();
@@ -41,7 +41,7 @@ public final class TrackerLibraryActivity extends Activity {
         if(state!=null){popular=state.getBoolean("popular",true);savedOnly=state.getBoolean("saved",false);quality=state.getInt("quality",0);}
         favorites.addAll(getPreferences(MODE_PRIVATE).getStringSet("favorites",Collections.emptySet()));
         metaPool.allowCoreThreadTimeOut(true);pool.allowCoreThreadTimeOut(true);
-        cacheDir=new File(getCacheDir(),"catalog-v1");
+        cacheDir=new File(getCacheDir(),"catalog-v1");metadataDir=new File(getCacheDir(),"metadata-v1");
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(TvUi.BG);root.setPadding(dp(18),dp(10),dp(18),dp(8));
         LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER_VERTICAL);
         Button back=TvUi.button(this,"Назад");back.setOnClickListener(v->finish());bar.addView(back,new LinearLayout.LayoutParams(dp(78),dp(42)));
@@ -188,7 +188,7 @@ public final class TrackerLibraryActivity extends Activity {
         EditText token=new EditText(this);token.setSingleLine(true);token.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
         token.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(2048)});
         new AlertDialog.Builder(this).setTitle("Постеры и описания TMDB")
-            .setMessage("Необязательно. Введите собственный API Read Access Token. Он хранится только до завершения процесса приложения. Данные и постеры предоставлены TMDB; проект не связан с TMDB.")
+            .setMessage("Необязательно. Введите собственный API Read Access Token. Он хранится только до завершения процесса приложения. Публичные метаданные кэшируются до 7 суток, токен не сохраняется. Данные и постеры предоставлены TMDB; проект не связан с TMDB.")
             .setView(token).setNegativeButton("Отмена",null).setNeutralButton("Отключить",(d,w)->setCredential(""))
             .setPositiveButton("Применить",(d,w)->{
                 String v=token.getText().toString().trim();token.setText("");
@@ -201,10 +201,16 @@ public final class TrackerLibraryActivity extends Activity {
     }
     private void requestMeta(TrackerLibrary.Work w){
         String credential=MovieMetadata.token,k=w.first.key();
-        if(credential.isEmpty()||w.first.year.isEmpty()||metadata.containsKey(k)||!loading.add(k))return;
+        if(w.first.year.isEmpty()||metadata.containsKey(k)||!loading.add(k))return;
         int epoch=metaGeneration;
         try{metaPool.execute(()->{
-            MovieMetadata.Entry data=null;try{data=MovieMetadata.fetch(w.first,credential);}catch(Exception ignored){}
+            MovieMetadata.Entry data=null;
+            MetadataDisk.Entry cached=MetadataDisk.read(metadataDir,k,System.currentTimeMillis());
+            if(cached!=null)data=new MovieMetadata.Entry(cached.id,cached.poster,cached.overview,cached.genres);
+            else if(!credential.isEmpty())try{
+                data=MovieMetadata.fetch(w.first,credential);
+                if(data!=null)try{MetadataDisk.write(metadataDir,k,new MetadataDisk.Entry(data.id,data.poster,data.overview,data.genres),System.currentTimeMillis());}catch(IOException ignored){}
+            }catch(Exception ignored){}
             MovieMetadata.Entry result=data;
             runOnUiThread(()->{
                 if(isDestroyed()||epoch!=metaGeneration)return;loading.remove(k);metadata.put(k,result);

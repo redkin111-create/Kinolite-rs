@@ -40,7 +40,7 @@ public final class TorrentActivity extends Activity {
     private long session;
     private int generation;
     private boolean active,choosing,playing,launchConsumed,ended;
-    private String descriptorId,fileKey,activeArchiveId;
+    private String descriptorId,historyId,fileKey,activeArchiveId;
     private int selectedFile=-1;
     private long lastSaved=-1;
     private static final long SAVE_INTERVAL_MS=30000L;
@@ -116,6 +116,7 @@ public final class TorrentActivity extends Activity {
             try{bytes=source.read();}catch(Exception ignored){}
             byte[] descriptor=bytes;
             String identity=TorrentResume.identity(descriptor);
+            String infoHash=TorrentIdentity.infoHash(descriptor);
             runOnUiThread(()->{
                 if(token!=generation||isDestroyed()||isFinishing())return;
                 input=null;
@@ -123,7 +124,7 @@ public final class TorrentActivity extends Activity {
                 try{session=TorrentNative.begin(descriptor,new File(getCacheDir(),"torrent-v1").getAbsolutePath());}
                 catch(LinkageError|RuntimeException e){session=0;}
                 if(session<=0){fail("Движок недоступен или предыдущая сессия ещё очищается.");return;}
-                descriptorId=identity;fileKey=null;lastSaved=-1;ended=false;activeArchiveId=archiveId;selectedFile=-1;
+                descriptorId=identity;historyId=infoHash==null?identity:"btih:"+infoHash;fileKey=null;lastSaved=-1;ended=false;activeArchiveId=archiveId;selectedFile=-1;
                 choosing=false;status.setText("Проверка раздачи…");ui.post(poll);
             });
         });
@@ -150,7 +151,7 @@ public final class TorrentActivity extends Activity {
                 }
                 for(TorrentFileOrder.Entry entry:TorrentFileOrder.sorted(entries)){
                     String name=entry.name;int index=entry.index;long size=entry.size;
-                    long position=history.get(descriptorId,TorrentResume.fileKey(index));
+                    long position=positionFor(history,TorrentResume.fileKey(index));
                     String episode=TorrentFileOrder.episodeLabel(name);
                     labels.add((episode.isEmpty()?"":episode+"\n")+name+"  /  "+String.format(Locale.ROOT,"%.1f МиБ",size/1048576.0)+(position>0?"\nПродолжить с "+formatTime(position):""));names.add(name);indices.add(index);
                 }
@@ -193,6 +194,9 @@ public final class TorrentActivity extends Activity {
     private ResumeHistory history(){
         return ResumeHistory.decode(getSharedPreferences("torrent_history",MODE_PRIVATE).getString("positions",""));
     }
+    private long positionFor(ResumeHistory history,String key){
+        long current=history.get(historyId,key);return current>0?current:history.get(descriptorId,key);
+    }
     private static String formatTime(long ms){
         long seconds=ms/1000;
         return String.format(Locale.ROOT,"%d:%02d:%02d",seconds/3600,(seconds/60)%60,seconds%60);
@@ -201,8 +205,9 @@ public final class TorrentActivity extends Activity {
         if(descriptorId==null||fileKey==null||player==null)return;
         if(!TorrentResume.shouldSave(player.hasRenderedFrame(),ended))return;
         long position=ended?0:player.position();
-        if(position!=lastSaved){
-            ResumeHistory h=history();h.save(descriptorId,fileKey,position,-1,ended,false);
+        if(position!=lastSaved||ended){
+            ResumeHistory h=history();h.save(historyId,fileKey,position,-1,ended,false);
+            if(!historyId.equals(descriptorId))h.save(descriptorId,fileKey,0,-1,true,false);
             getSharedPreferences("torrent_history",MODE_PRIVATE).edit().putString("positions",h.encode()).apply();
             lastSaved=position;
         }
@@ -233,7 +238,7 @@ public final class TorrentActivity extends Activity {
                 public void state(int state,boolean isPlaying){if(generation!=playbackGeneration||!playing)return;if(state==androidx.media3.common.Player.STATE_BUFFERING){playbackStatus.setText("Буферизация…");playbackStatus.setVisibility(View.VISIBLE);}else if(state==androidx.media3.common.Player.STATE_READY&&player!=null&&player.hasRenderedFrame())playbackStatus.setVisibility(View.GONE);}
                 public void ended(){if(generation!=playbackGeneration||!playing)return;ended=true;try{saveProgress();}catch(RuntimeException ignored){}ui.post(()->{if(playing&&generation==playbackGeneration)fail("Просмотр завершён. Сеанс остановлен.");});}
             });
-            long resume=history().get(descriptorId,fileKey);
+            long resume=positionFor(history(),fileKey);
             if(resume==0&&activeArchiveId!=null&&descriptorId.equals(getIntent().getStringExtra("recent_digest"))&&selectedFile==getIntent().getIntExtra("recent_index",-1)){
                 ArchiveRecent recent=ArchiveRecent.decode(getSharedPreferences("archive_recent",MODE_PRIVATE).getString("entries",""));
                 for(ArchiveRecent.Entry e:recent.entries())if(e.matches(activeArchiveId,descriptorId,selectedFile)){resume=e.position;break;}
@@ -256,7 +261,7 @@ public final class TorrentActivity extends Activity {
         if(id>0)try{TorrentNative.stop(id);}catch(LinkageError ignored){}
         playing=false;choosing=false;
         if(player!=null){SinglePlayer old=player;player=null;old.close();}
-        descriptorId=null;fileKey=null;lastSaved=-1;ended=false;activeArchiveId=null;selectedFile=-1;
+        descriptorId=null;historyId=null;fileKey=null;lastSaved=-1;ended=false;activeArchiveId=null;selectedFile=-1;
     }
     private void fail(String msg){
         stop();surface.setVisibility(View.GONE);top.setVisibility(View.GONE);playbackStatus.setVisibility(View.GONE);panel.setVisibility(View.VISIBLE);
