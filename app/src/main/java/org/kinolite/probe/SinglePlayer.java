@@ -43,15 +43,13 @@ final class SinglePlayer implements Player.Listener {
             player.removeListener(this); player.release(); throw error;
         }
     }
-    void open(MediaItem item,long position) {openInternal(item,null,position);}
-    void openTorrent(androidx.media3.exoplayer.source.MediaSource source,long position) {openInternal(null,source,position);}
-    private void openInternal(MediaItem item,androidx.media3.exoplayer.source.MediaSource source,long position) {
+    void open(MediaItem item,long position) {
         if(closed) throw new IllegalStateException("Player released");
         cancelRetry(); ++generation; active=false;
         player.stop(); player.clearMediaItems();
         retries=0; firstFrame=false; started=SystemClock.elapsedRealtime();
         active=true;
-        if(source==null)player.setMediaItem(item);else player.setMediaSource(source);
+        player.setMediaItem(item);
         if(position>0) player.seekTo(position);
         player.prepare(); player.play();
         events.status("Подключение");

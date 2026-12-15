@@ -3,21 +3,10 @@
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <application android:label="KinoLite RS" android:icon="@drawable/banner" android:banner="@drawable/banner" android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false" android:usesCleartextTraffic="false">
-        <activity android:name=".StartActivity" android:exported="true" android:screenOrientation="landscape">
+        <activity android:name=".HomeActivity" android:exported="true" android:screenOrientation="landscape">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LEANBACK_LAUNCHER"/></intent-filter>
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
-        <activity android:name=".HomeActivity" android:exported="false" android:screenOrientation="landscape"/>
-        <activity android:name=".TorrentCatalogActivity" android:exported="false" android:screenOrientation="landscape"/>
-        <activity android:name=".SavedSourcesActivity" android:exported="false" android:screenOrientation="landscape"/>
-        <activity android:name=".TorrentActivity" android:exported="false" android:screenOrientation="landscape"/>
-        <activity android:name=".TrackerLibraryActivity" android:exported="false" android:screenOrientation="landscape"/>
-        <activity android:name=".RussianCinemaActivity" android:exported="false" android:screenOrientation="landscape"/>
-        <activity android:name=".PublisherPlayerActivity" android:exported="false" android:screenOrientation="landscape"/>
-        <activity android:name=".MediaLibraryActivity" android:exported="false" android:screenOrientation="landscape"/>
-        <activity android:name=".CinemaActivity" android:exported="false" android:screenOrientation="landscape"/>
-        <activity android:name=".CinemaPlayerActivity" android:exported="false" android:screenOrientation="landscape"/>
         <activity android:name=".IptvActivity" android:exported="false" android:screenOrientation="landscape"/>
-        <activity android:name=".MainActivity" android:exported="false" android:screenOrientation="landscape"/>
     </application>
 </manifest>

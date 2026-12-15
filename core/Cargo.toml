@@ -10,24 +10,5 @@ crate-type = ["rlib", "cdylib"]
 serde_json = "1.0"
 url = "2.5"
 
-librqbit = { version = "=9.1.0", default-features = false, features = ["rust-tls"] }
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "io-util", "sync"] }
-tempfile = "3"
-fs2 = "0.4"
-anyhow = "1"
-
 [target.'cfg(target_os = "android")'.dependencies]
 jni = "0.21"
-
-[features]
-torrent-host-test = []
-
-[[bin]]
-name = "torrent-actor-probe"
-path = "src/bin/torrent_actor_probe.rs"
-required-features = ["torrent-host-test"]
-
-# Generated from the checksum-pinned published crate by tools/prepare_rqbit.py.
-# Missing preparation is a hard error, never a fallback to unbounded magnet metadata.
-[patch.crates-io]
-librqbit = { path = "vendor/librqbit" }

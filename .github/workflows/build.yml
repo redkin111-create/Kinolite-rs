@@ -22,8 +22,6 @@ jobs:
       - run: rustup toolchain install stable --profile minimal
       - run: rustup target add --toolchain stable aarch64-linux-android armv7-linux-androideabi
       - run: cargo +stable install cargo-ndk --locked
-      - name: Prepare checksum-pinned librqbit
-        run: python3 tools/prepare_rqbit.py
       - name: Build Rust JNI libraries
         working-directory: core
         run: |
@@ -31,13 +29,6 @@ jobs:
           export ANDROID_NDK_ROOT="$ANDROID_NDK_HOME"
           cargo +stable ndk -t armeabi-v7a -t arm64-v8a --platform 28 -o ../app/src/main/jniLibs build --release
       - run: gradle --no-daemon :app:assembleDebug :app:lintDebug
-      - name: Offline metadata parser fixtures
-        run: |
-          jar="$(find "$HOME/.gradle/caches/modules-2/files-2.1/org.jsoup/jsoup/1.18.3" -name 'jsoup-1.18.3.jar' -print -quit)"
-          test -f "$jar"
-          mkdir -p /tmp/kinolite-parser-checks
-          javac --release 17 -cp "$jar" -d /tmp/kinolite-parser-checks app/src/main/java/org/kinolite/probe/{TrackerBrowse,TrackerLibrary,PlaylistInput,CatalogCache,CatalogRefresh,CatalogPaging,CatalogFailure}.java tools/TrackerBrowseTest.java
-          java -cp "/tmp/kinolite-parser-checks:$jar" org.kinolite.probe.TrackerBrowseTest
       - name: Check packaged native ABI and alignment
         run: |
           python3 tools/check_apk_native.py app/build/outputs/apk/debug/app-debug.apk
@@ -52,9 +43,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rustup toolchain install stable --profile minimal
-      - run: python3 -m unittest discover -s tools -p test_prepare_rqbit.py
-      - run: python3 tools/prepare_rqbit.py
-      - run: cargo +stable test --manifest-path core/Cargo.toml --features torrent-host-test
+      - run: cargo +stable test --manifest-path core/Cargo.toml
   java-policy:
     runs-on: ubuntu-latest
     steps:
@@ -68,60 +57,7 @@ jobs:
       - name: Host Java policy checks
         run: |
           mkdir -p /tmp/kinolite-checks
-          javac --release 17 -d /tmp/kinolite-checks app/src/main/java/org/kinolite/probe/{PlaybackOrder,ResumeHistory,PlaylistInput,XmltvWindow,TorrentReadWindow,ChannelNavigation,TrackerLibrary,CatalogCache,CatalogRefresh,TorrentResume,TorrentFileOrder,ArchiveRecent,ReleaseFacts,GuideInput,MagnetInput,HomeShelf,VodPolicy,GenreTaste,TorrentIdentity,MetadataDisk,CatalogPaging,ChannelPins,EpisodeNext,EpisodeLayout,ReleaseRank,CatalogRetry,DescriptorHttp,SavedTorrentKey,MediaCatalogPolicy,MediaSeeds,RussianVideoCatalog}.java tools/{PlaybackOrderTest,ResumeHistoryTest,PlaylistInputTest,XmltvWindowTest,TorrentReadWindowTest,ChannelNavigationTest,TrackerLibraryTest,CatalogCacheTest,CatalogRefreshTest,TorrentResumeTest,TorrentFileOrderTest,ArchiveRecentTest,ReleaseFactsTest,GuideInputTest,MagnetInputTest,HomeShelfTest,VodPolicyTest,GenreTasteTest,TorrentIdentityTest,MetadataDiskTest,CatalogPagingTest,ChannelPinsTest,EpisodeNextTest,EpisodeLayoutTest,ReleaseRankTest,CatalogRetryTest,DescriptorHttpTest,SavedTorrentKeyTest,MediaCatalogPolicyTest,RussianVideoCatalogTest}.java
-          java -cp /tmp/kinolite-checks org.kinolite.probe.PlaybackOrderTest
-          java -cp /tmp/kinolite-checks org.kinolite.probe.ResumeHistoryTest
-          java -cp /tmp/kinolite-checks org.kinolite.probe.PlaylistInputTest
-          java -cp /tmp/kinolite-checks org.kinolite.probe.XmltvWindowTest
-          java -cp /tmp/kinolite-checks org.kinolite.probe.TorrentReadWindowTest
-          java -cp /tmp/kinolite-checks org.kinolite.probe.ChannelNavigationTest
-          java -cp /tmp/kinolite-checks org.kinolite.probe.TrackerLibraryTest
-          java -cp /tmp/kinolite-checks org.kinolite.probe.CatalogCacheTest
-          java -cp /tmp/kinolite-checks org.kinolite.probe.CatalogRefreshTest
-          java -cp /tmp/kinolite-checks org.kinolite.probe.TorrentResumeTest
-          java -cp /tmp/kinolite-checks org.kinolite.probe.TorrentFileOrderTest
-          java -cp /tmp/kinolite-checks org.kinolite.probe.ArchiveRecentTest
-          java -cp /tmp/kinolite-checks org.kinolite.probe.ReleaseFactsTest
-          java -cp /tmp/kinolite-checks org.kinolite.probe.GuideInputTest
-          java -cp /tmp/kinolite-checks org.kinolite.probe.MagnetInputTest
-          java -cp /tmp/kinolite-checks org.kinolite.probe.HomeShelfTest
-          java -cp /tmp/kinolite-checks org.kinolite.probe.VodPolicyTest
-          java -cp /tmp/kinolite-checks org.kinolite.probe.GenreTasteTest
-          java -cp /tmp/kinolite-checks org.kinolite.probe.TorrentIdentityTest
-          java -cp /tmp/kinolite-checks org.kinolite.probe.MetadataDiskTest
-          java -cp /tmp/kinolite-checks org.kinolite.probe.CatalogPagingTest
-          java -cp /tmp/kinolite-checks org.kinolite.probe.ChannelPinsTest
-          java -cp /tmp/kinolite-checks org.kinolite.probe.EpisodeNextTest
-          java -cp /tmp/kinolite-checks org.kinolite.probe.EpisodeLayoutTest
-          java -cp /tmp/kinolite-checks org.kinolite.probe.ReleaseRankTest
-          java -cp /tmp/kinolite-checks org.kinolite.probe.CatalogRetryTest
-          java -cp /tmp/kinolite-checks org.kinolite.probe.DescriptorHttpTest
-          java -cp /tmp/kinolite-checks org.kinolite.probe.SavedTorrentKeyTest
-          java -cp /tmp/kinolite-checks org.kinolite.probe.MediaCatalogPolicyTest
-          java -cp /tmp/kinolite-checks org.kinolite.probe.RussianVideoCatalogTest
-  torrent-spike:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - run: rustup toolchain install stable --profile minimal
-      - name: Compile isolated torrent experiment
-        run: cargo +stable build --manifest-path experiments/torrent-spike/Cargo.toml
-      - name: Generate original video and verify real P2P read and seek
-        run: |
-          command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
-          python3 experiments/torrent-spike/local_seed_test.py experiments/torrent-spike/target/debug/kinolite-torrent-spike
-      - run: python3 tools/prepare_rqbit.py
-      - name: Compile the Android session actor for host verification
-        run: cargo +stable build --manifest-path core/Cargo.toml --features torrent-host-test --bin torrent-actor-probe
-      - name: Verify the production session actor read, seek and cleanup
-        run: python3 experiments/torrent-spike/local_seed_test.py core/target/debug/torrent-actor-probe
-      - name: Magnet fixture protocol tests
-        run: python3 -m unittest discover -s experiments/torrent-spike -p test_magnet_fixture.py
-      - name: Verify magnet metadata, playback and oversized rejection
-        run: python3 experiments/torrent-spike/magnet_seed_test.py core/target/debug/torrent-actor-probe
-
-      - name: Large-season fixture protocol tests
-        run: python3 -m unittest discover -s experiments/torrent-spike -p test_large_season_fixture.py
-      - name: Verify selected-file storage for large season
-        run: python3 experiments/torrent-spike/large_season_seed_test.py core/target/debug/torrent-actor-probe
+          javac --release 17 -d /tmp/kinolite-checks app/src/main/java/org/kinolite/probe/{PlaybackOrder,PlaylistInput,XmltvWindow,ChannelNavigation,ChannelPins,GuideInput}.java tools/{PlaybackOrderTest,PlaylistInputTest,XmltvWindowTest,ChannelNavigationTest,ChannelPinsTest,GuideInputTest}.java
+          for name in PlaybackOrder PlaylistInput XmltvWindow ChannelNavigation ChannelPins GuideInput; do
+            java -cp /tmp/kinolite-checks org.kinolite.probe.${name}Test
+          done

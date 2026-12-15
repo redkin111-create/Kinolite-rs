@@ -74,4 +74,27 @@ final class TvUi {
             }
         };
     }
+
+    static ArrayAdapter<CatalogSnapshot.Item> channelGrid(Context c,List<CatalogSnapshot.Item> rows,java.util.Set<String> pinned){
+        return new ArrayAdapter<CatalogSnapshot.Item>(c,0,rows){
+            @Override public View getView(int pos,View recycled,ViewGroup parent){
+                LinearLayout card;TextView fallback,title,subtitle;android.widget.ImageView logo;
+                if(recycled instanceof LinearLayout&&recycled.getTag() instanceof View[]){
+                    card=(LinearLayout)recycled;View[] a=(View[])card.getTag();fallback=(TextView)a[0];title=(TextView)a[1];subtitle=(TextView)a[2];logo=(android.widget.ImageView)a[3];
+                }else{
+                    card=new LinearLayout(c);card.setOrientation(LinearLayout.VERTICAL);card.setPadding(dp(c,7),dp(c,7),dp(c,7),dp(c,8));
+                    card.setBackground(shape(c,PANEL,Color.TRANSPARENT));card.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+                    android.widget.FrameLayout art=new android.widget.FrameLayout(c);art.setBackground(shape(c,SURFACE,Color.TRANSPARENT));art.setClipToOutline(true);
+                    fallback=label(c,"",19,Color.WHITE);fallback.setGravity(Gravity.CENTER);fallback.setTypeface(Typeface.DEFAULT,Typeface.BOLD);fallback.setMaxLines(2);fallback.setPadding(dp(c,6),0,dp(c,6),0);
+                    art.addView(fallback,new android.widget.FrameLayout.LayoutParams(-1,-1));
+                    logo=new android.widget.ImageView(c);logo.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);logo.setPadding(dp(c,12),dp(c,8),dp(c,12),dp(c,8));logo.setBackgroundColor(0xffe6edf0);art.addView(logo,new android.widget.FrameLayout.LayoutParams(-1,-1));
+                    card.addView(art,new LinearLayout.LayoutParams(-1,dp(c,62)));
+                    title=label(c,"",15,Color.WHITE);title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);title.setSingleLine(true);title.setEllipsize(android.text.TextUtils.TruncateAt.END);title.setPadding(dp(c,4),dp(c,6),dp(c,4),0);card.addView(title);
+                    subtitle=label(c,"",11,MUTED);subtitle.setSingleLine(true);subtitle.setEllipsize(android.text.TextUtils.TruncateAt.END);subtitle.setPadding(dp(c,4),dp(c,2),dp(c,4),0);card.addView(subtitle);
+                    card.setTag(new View[]{fallback,title,subtitle,logo});
+                }
+                CatalogSnapshot.Item item=getItem(pos);fallback.setText(item.title);title.setText((pinned.contains(item.id)?"★ ":"")+item.title);subtitle.setText(item.group.isEmpty()?"Телеканал":item.group);ChannelLogos.bind(c,logo,item.id);return card;
+            }
+        };
+    }
 }
