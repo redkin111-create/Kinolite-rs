@@ -320,21 +320,42 @@ public final class TrackerLibraryActivity extends Activity {
         }
         d.show();
     }
+    private android.content.SharedPreferences variantPrefs(){return getSharedPreferences("release_preferences_v1",MODE_PRIVATE);}
+    private void variantPreferences(TrackerLibrary.Work work){
+        final android.content.SharedPreferences prefs=variantPrefs();
+        int audio=ReleaseRank.audioPreference(prefs.getInt("audio",0)),cap=ReleaseRank.qualityPreference(prefs.getInt("cap",0));
+        String[] choices={"Язык: "+(audio==0?"любой":audio==1?"русский":"английский"),"Качество: "+(cap==0?"любое":cap+"p")};
+        new AlertDialog.Builder(this).setTitle("Приоритеты вариантов").setItems(choices,(d,i)->{
+            if(i==0)new AlertDialog.Builder(this).setTitle("Язык по явным отметкам в названии")
+                .setItems(new String[]{"Любой","Русский","Английский"},(a,b)->{prefs.edit().putInt("audio",b).apply();variants(work);}).setNegativeButton("Назад",(a,b)->variantPreferences(work)).show();
+            else{
+                int[] heights={0,480,576,720,1080,2160};
+                new AlertDialog.Builder(this).setTitle("Предпочтительное разрешение")
+                    .setItems(new String[]{"Любое","480p","576p","720p","1080p","2160p"},(a,b)->{prefs.edit().putInt("cap",heights[b]).apply();variants(work);}).setNegativeButton("Назад",(a,b)->variantPreferences(work)).show();
+            }
+        }).setNegativeButton("К вариантам",(d,i)->variants(work)).show();
+    }
     private void variants(TrackerLibrary.Work work){
-        String[] labels=new String[work.releases.size()];
-        for(int i=0;i<labels.length;i++){TrackerLibrary.Release r=work.releases.get(i);labels[i]=r.source+"\n"+r.raw+(r.seeds<0?"":" / сиды: "+r.seeds);}
+        final int audio=ReleaseRank.audioPreference(variantPrefs().getInt("audio",0)),cap=ReleaseRank.qualityPreference(variantPrefs().getInt("cap",0));
+        List<TrackerLibrary.Release> ordered=new ArrayList<>(work.releases);
+        ordered.sort((a,b)->ReleaseRank.compare(ReleaseRank.language(a.raw),ReleaseFacts.height(a.raw),a.seeds,ReleaseRank.language(b.raw),ReleaseFacts.height(b.raw),b.seeds,audio,cap));
+        String[] labels=new String[ordered.size()];
+        for(int i=0;i<labels.length;i++){
+            TrackerLibrary.Release r=ordered.get(i);String lang=ReleaseRank.label(ReleaseRank.language(r.raw)),height=ReleaseFacts.label(r.raw);
+            labels[i]=r.source+(height.isEmpty()?"":" • "+height)+(lang.isEmpty()?"":" • "+lang)+(r.seeds<0?"":" • сиды: "+r.seeds)+"\n"+r.raw;
+        }
         new AlertDialog.Builder(this).setTitle(work.first.title).setItems(labels,(d,w)->{
-            TrackerLibrary.Release r=work.releases.get(w);
+            TrackerLibrary.Release r=ordered.get(w);
             if(ARCHIVE.equals(r.source)){startActivity(new Intent(this,TorrentActivity.class).putExtra("archive_id",r.id));return;}
             new AlertDialog.Builder(this).setTitle("Сведения источника")
-                .setMessage("Доступность видео и права на распространение не подтверждены. Откройте страницу или воспроизведите свой разрешённый .torrent.")
-                .setNegativeButton("Назад",null)
+                .setMessage("Язык, качество и сиды взяты из сведений каталога. Доступность видео и права на распространение не подтверждены. Откройте страницу или воспроизведите свой разрешённый .torrent.")
+                .setNegativeButton("Назад",(a,b)->variants(work))
                 .setNeutralButton("Свой .torrent",(a,b)->startActivity(new Intent(this,TorrentActivity.class)))
                 .setPositiveButton("Страница источника",(a,b)->{
                     try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(TrackerBrowse.topic(r))));}
                     catch(android.content.ActivityNotFoundException e){Toast.makeText(this,"Нет браузера на устройстве",Toast.LENGTH_LONG).show();}
                 }).show();
-        }).setNegativeButton("Назад",null).show();
+        }).setNeutralButton("Приоритеты",(d,w)->variantPreferences(work)).setNegativeButton("Назад",null).show();
     }
     @Override protected void onResume(){super.onResume();active=true;if(rows.isEmpty()||states.values().stream().anyMatch(v->v.equals("загрузка")||v.startsWith("обновление"))||fetchedAt.values().stream().anyMatch(t->!CatalogCache.usable(t,System.currentTimeMillis())||System.currentTimeMillis()-t>=CatalogCache.FRESH_MS))load(false);else render();}
     @Override protected void onPause(){active=false;cancel();metaGeneration++;metaPool.getQueue().clear();loading.clear();super.onPause();}

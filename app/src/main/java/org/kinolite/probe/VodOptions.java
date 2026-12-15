@@ -14,11 +14,16 @@ import java.util.function.Supplier;
 @androidx.media3.common.util.UnstableApi
 final class VodOptions {
     private final Activity activity;private final PlayerView view;private final Supplier<SinglePlayer> current;
-    private Dialog modal;private boolean zoom;private int quality=720;
-    VodOptions(Activity activity,PlayerView view,Supplier<SinglePlayer> current){this.activity=activity;this.view=view;this.current=current;}
+    private Dialog modal;private boolean zoom;private int quality=720;private String audio;
+    private final android.content.SharedPreferences prefs;
+    VodOptions(Activity activity,PlayerView view,Supplier<SinglePlayer> current){this.activity=activity;this.view=view;this.current=current;
+        prefs=activity.getSharedPreferences("vod_preferences_v1",android.content.Context.MODE_PRIVATE);
+        quality=VodPolicy.quality(prefs.getInt("quality",720));zoom=prefs.getBoolean("zoom",false);audio=prefs.getString("audio","ru");
+        if(!"ru".equals(audio)&&!"en".equals(audio))audio="";
+    }
     void apply(){
         SinglePlayer p=current.get();if(p==null)return;
-        p.setQuality(VodPolicy.width(quality),VodPolicy.height(quality));
+        p.setQuality(VodPolicy.width(quality),VodPolicy.height(quality));p.setAudioPreference(audio);
         view.setResizeMode(zoom?AspectRatioFrameLayout.RESIZE_MODE_ZOOM:AspectRatioFrameLayout.RESIZE_MODE_FIT);
     }
     void close(){Dialog d=modal;modal=null;if(d!=null)d.dismiss();}
@@ -31,12 +36,12 @@ final class VodOptions {
     void open(){
         SinglePlayer p=current.get();if(p==null)return;
         String[] actions={"Качество: "+(quality==0?"авто":quality+"p"),"Масштаб: "+(zoom?"заполнение":"вписать"),
-            "Аудиодорожка","Субтитры","Назад на 10 секунд","Вперёд на 10 секунд","С начала"};
+            "Аудиодорожка","Субтитры","Назад на 10 секунд","Вперёд на 10 секунд","С начала","Предпочитаемый язык: "+(audio.equals("ru")?"русский":audio.equals("en")?"английский":"любой")};
         show(new AlertDialog.Builder(activity).setTitle("Настройки видео").setItems(actions,(d,i)->{
             if(current.get()==null)return;
             switch(i){
                 case 0:qualityMenu();break;
-                case 1:zoom=!zoom;apply();break;
+                case 1:zoom=!zoom;prefs.edit().putBoolean("zoom",zoom).apply();apply();break;
                 case 2:tracks(C.TRACK_TYPE_AUDIO);break;
                 case 3:tracks(C.TRACK_TYPE_TEXT);break;
                 case 4:seek(-10000);break;
@@ -45,6 +50,7 @@ final class VodOptions {
                     .setNegativeButton("Отмена",null).setPositiveButton("С начала",(a,b)->{
                         SinglePlayer q=current.get();if(q!=null&&q.tracksPlayer().isCurrentMediaItemSeekable())q.tracksPlayer().seekTo(0);
                     }).create());break;
+                case 7:audioMenu();break;
             }
         }).setNegativeButton("Закрыть",null).create());
     }
@@ -57,8 +63,15 @@ final class VodOptions {
     private void qualityMenu(){
         int[] values={480,720,1080,2160,0};int selected=1;for(int i=0;i<values.length;i++)if(quality==values[i])selected=i;
         show(new AlertDialog.Builder(activity).setTitle("Максимальное качество дорожки")
-            .setSingleChoiceItems(new String[]{"До 480p","До 720p","До 1080p","До 2160p","Авто"},selected,(d,i)->{quality=values[i];apply();d.dismiss();})
+            .setSingleChoiceItems(new String[]{"До 480p","До 720p","До 1080p","До 2160p","Авто"},selected,(d,i)->{quality=values[i];prefs.edit().putInt("quality",quality).apply();apply();d.dismiss();})
             .setNegativeButton("Отмена",null).create());
+    }
+    private void audioMenu(){
+        String[] values={"","ru","en"};int selected=audio.equals("ru")?1:audio.equals("en")?2:0;
+        show(new AlertDialog.Builder(activity).setTitle("Предпочитаемый язык дорожки")
+            .setSingleChoiceItems(new String[]{"Любой","Русский","Английский"},selected,(d,i)->{
+                audio=values[i];prefs.edit().putString("audio",audio).apply();SinglePlayer p=current.get();if(p!=null)p.setAudioPreference(audio);d.dismiss();
+            }).setNegativeButton("Отмена",null).create());
     }
     private void tracks(int type){
         SinglePlayer p=current.get();if(p==null)return;

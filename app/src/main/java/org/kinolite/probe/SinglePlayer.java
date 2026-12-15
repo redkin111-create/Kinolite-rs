@@ -60,6 +60,7 @@ final class SinglePlayer implements Player.Listener {
     boolean wantsToPlay(){return active&&!closed&&player.getPlayWhenReady();}
     void setPlaying(boolean play){if(active&&!closed){if(play)player.play();else player.pause();}}
     void togglePause(){if(!active||closed)return;if(player.getPlayWhenReady())player.pause();else player.play();}
+    void setAudioPreference(String language){if(!closed)player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon().setPreferredAudioLanguage(language.isEmpty()?null:language).build());}
     void setQuality(int width,int height){if(!closed)player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon().setMaxVideoSize(width,height).build());}
     Player tracksPlayer(){return player;}
     @Override public void onIsPlayingChanged(boolean playing){if(active&&!closed)events.state(player.getPlaybackState(),playing);}
