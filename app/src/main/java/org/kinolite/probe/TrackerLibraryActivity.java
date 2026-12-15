@@ -74,7 +74,11 @@ public final class TrackerLibraryActivity extends Activity {
     private int dp(int x){return TvUi.dp(this,x);}
     private void cancel(){generation++;for(Future<?> f:tasks)f.cancel(true);tasks.clear();pool.purge();refreshing=false;}
     private void load(boolean force){
-        cancel();int token=generation;refreshing=true;states.clear();states.put(TrackerBrowse.RUTOR,"загрузка");states.put(TrackerBrowse.RT,"загрузка");
+        cancel();int token=generation;refreshing=true;
+        long now=System.currentTimeMillis();
+        fetchedAt.entrySet().removeIf(e->!CatalogCache.usable(e.getValue(),now));
+        rows.removeIf(r->!fetchedAt.containsKey(r.source));
+        states.clear();states.put(TrackerBrowse.RUTOR,"загрузка");states.put(TrackerBrowse.RT,"загрузка");
         if(!series)states.put(ARCHIVE,"загрузка");render();
         submit(TrackerBrowse.RUTOR,token,force,()->TrackerBrowse.rutor(series));
         submit(TrackerBrowse.RT,token,force,()->TrackerBrowse.rutracker(series));
@@ -128,8 +132,10 @@ public final class TrackerLibraryActivity extends Activity {
         runOnUiThread(()->{
             if(!active||token!=generation||isDestroyed())return;
             if(result!=null){
-                rows.removeIf(r->name.equals(r.source));rows.addAll(result);
-                if(saved>0)fetchedAt.put(name,saved);
+                if(saved>=fetchedAt.getOrDefault(name,0L)){
+                    rows.removeIf(r->name.equals(r.source));rows.addAll(result);
+                    if(saved>0)fetchedAt.put(name,saved);
+                }
             }else if(rows.stream().anyMatch(r->name.equals(r.source)))messageWithCache(name,message);
             if(result!=null||rows.stream().noneMatch(r->name.equals(r.source)))states.put(name,message);
             if(done){refreshing=states.values().stream().anyMatch(v->v.equals("загрузка")||v.startsWith("обновление"));}
@@ -238,7 +244,7 @@ public final class TrackerLibraryActivity extends Activity {
                 }).show();
         }).setNegativeButton("Назад",null).show();
     }
-    @Override protected void onResume(){super.onResume();active=true;if(rows.isEmpty()||states.values().stream().anyMatch(v->v.equals("загрузка")||v.startsWith("обновление"))||fetchedAt.values().stream().anyMatch(t->System.currentTimeMillis()-t>=CatalogCache.FRESH_MS))load(false);else render();}
+    @Override protected void onResume(){super.onResume();active=true;if(rows.isEmpty()||states.values().stream().anyMatch(v->v.equals("загрузка")||v.startsWith("обновление"))||fetchedAt.values().stream().anyMatch(t->!CatalogCache.usable(t,System.currentTimeMillis())||System.currentTimeMillis()-t>=CatalogCache.FRESH_MS))load(false);else render();}
     @Override protected void onPause(){active=false;cancel();metaGeneration++;metaPool.getQueue().clear();loading.clear();super.onPause();}
     @Override protected void onDestroy(){cancel();pool.shutdownNow();metaPool.shutdownNow();super.onDestroy();}
     @Override protected void onSaveInstanceState(Bundle b){b.putBoolean("popular",popular);b.putBoolean("saved",savedOnly);b.putString("query",query.getText().toString());super.onSaveInstanceState(b);}
