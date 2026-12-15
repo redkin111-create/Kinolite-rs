@@ -184,7 +184,8 @@ async fn serve(c:&Control,rx:&mut async_mpsc::Receiver<Command>,source:Source,se
             Some(Command::Select(_))=>{},
             Some(Command::Read(at,len,deadline,reply))=>{
                 if std::time::Instant::now()>=deadline{let _=reply.send(None);continue}
-                let result=async{
+                let remaining=deadline.saturating_duration_since(std::time::Instant::now());
+                let result=timeout(remaining,async{
                     if at>size||len==0||len>CHUNK{bail!("range")}
                     if at==size{return Ok(Vec::new())}
                     if position!=at{
@@ -196,7 +197,7 @@ async fn serve(c:&Control,rx:&mut async_mpsc::Receiver<Command>,source:Source,se
                     position=position.checked_add(got as u64).context("position")?;
                     if got==0{bail!("unexpected eof")}
                     buf.truncate(got);Ok::<Vec<u8>,anyhow::Error>(buf)
-                }.await;
+                }).await.context("read deadline").and_then(|r|r);
                 read_error=result.is_err();
                 if read_error{position=u64::MAX;}
                 publish(read_error);

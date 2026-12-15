@@ -19,7 +19,7 @@ import java.util.concurrent.*;
 public final class TrackerLibraryActivity extends Activity {
     private static final String ARCHIVE="Internet Archive";
     private final ThreadPoolExecutor pool=new ThreadPoolExecutor(3,3,10,TimeUnit.SECONDS,new ArrayBlockingQueue<>(3));
-    private final Map<String,Long> fetchedAt=new HashMap<>();
+    private final Map<String,Long> fetchedAt=new HashMap<>(),failedAt=new HashMap<>();
     private File cacheDir,metadataDir; private boolean refreshing;
     private final ThreadPoolExecutor metaPool=new ThreadPoolExecutor(2,2,10,TimeUnit.SECONDS,new ArrayBlockingQueue<>(20));
     private final List<Future<?>> tasks=new ArrayList<>();
@@ -87,6 +87,11 @@ public final class TrackerLibraryActivity extends Activity {
     }
     private int dp(int x){return TvUi.dp(this,x);}
     private void cancel(){generation++;for(Future<?> f:tasks)f.cancel(true);tasks.clear();pool.purge();refreshing=false;}
+    private boolean retryDue(String source){
+        long now=System.currentTimeMillis(),elapsed=android.os.SystemClock.elapsedRealtime();
+        return CatalogRetry.due(fetchedAt.getOrDefault(source,0L),now,failedAt.containsKey(source),failedAt.getOrDefault(source,-1L),elapsed);
+    }
+    private boolean failedRetryDue(String source){return failedAt.containsKey(source)&&retryDue(source);}
     private void load(boolean force){
         if(force&&refreshing)return;
         if(force)metadata.entrySet().removeIf(e->e.getValue()==null);
@@ -96,9 +101,9 @@ public final class TrackerLibraryActivity extends Activity {
         rows.removeIf(r->!fetchedAt.containsKey(r.source));
         states.clear();states.put(TrackerBrowse.RUTOR,"загрузка");states.put(TrackerBrowse.RT,"загрузка");
         if(!series)states.put(ARCHIVE,"загрузка");render();
-        submit(TrackerBrowse.RUTOR,token,force,()->TrackerBrowse.rutor(series));
-        submit(TrackerBrowse.RT,token,force,()->TrackerBrowse.rutracker(series));
-        if(!series)submit(ARCHIVE,token,force,()->{
+        submit(TrackerBrowse.RUTOR,token,force||failedRetryDue(TrackerBrowse.RUTOR),()->TrackerBrowse.rutor(series));
+        submit(TrackerBrowse.RT,token,force||failedRetryDue(TrackerBrowse.RT),()->TrackerBrowse.rutracker(series));
+        if(!series)submit(ARCHIVE,token,force||failedRetryDue(ARCHIVE),()->{
             boolean russian=true,partial=false;
             ArchiveTorrentIndex.Page page=ArchiveTorrentIndex.search("",true,1);
             if(page.rows.isEmpty()){russian=false;page=ArchiveTorrentIndex.search("",false,1);}
@@ -114,6 +119,9 @@ public final class TrackerLibraryActivity extends Activity {
     }
     private interface Load{TrackerBrowse.Result get()throws Exception;}
     private void submit(String name,int token,boolean force,Load load){
+        if(!force&&failedAt.containsKey(name)&&!retryDue(name)){
+            publish(name,token,null,"пауза перед повтором",true,0);return;
+        }
         try{tasks.add(pool.submit(()->{
             long now=System.currentTimeMillis();
             CatalogCache.Snapshot cached=CatalogCache.read(cacheDir,name,series,now);
@@ -161,6 +169,7 @@ public final class TrackerLibraryActivity extends Activity {
             rows.removeIf(r->name.equals(r.source));rows.addAll(merged);
             // Do not renew the age of stale data or overwrite the last full disk snapshot.
             fetchedAt.putIfAbsent(name,saved);
+            failedAt.put(name,android.os.SystemClock.elapsedRealtime());
             states.put(name,"частично: "+incoming.size()+" новых / "+merged.size()+" всего");
             refreshing=states.values().stream().anyMatch(v->v.equals("загрузка")||v.startsWith("обновление"));
             render();
@@ -176,7 +185,7 @@ public final class TrackerLibraryActivity extends Activity {
                 }
             }else if(rows.stream().anyMatch(r->name.equals(r.source)))messageWithCache(name,message);
             if(result!=null||rows.stream().noneMatch(r->name.equals(r.source)))states.put(name,message);
-            if(done){refreshing=states.values().stream().anyMatch(v->v.equals("загрузка")||v.startsWith("обновление"));}
+            if(done){if(result==null&&!message.equals("пауза перед повтором"))failedAt.put(name,android.os.SystemClock.elapsedRealtime());else if(result!=null&&!message.startsWith("кэш "))failedAt.remove(name);refreshing=states.values().stream().anyMatch(v->v.equals("загрузка")||v.startsWith("обновление"));}
             render();
         });
     }
@@ -357,7 +366,7 @@ public final class TrackerLibraryActivity extends Activity {
                 }).show();
         }).setNeutralButton("Приоритеты",(d,w)->variantPreferences(work)).setNegativeButton("Назад",null).show();
     }
-    @Override protected void onResume(){super.onResume();active=true;if(rows.isEmpty()||states.values().stream().anyMatch(v->v.equals("загрузка")||v.startsWith("обновление"))||fetchedAt.values().stream().anyMatch(t->!CatalogCache.usable(t,System.currentTimeMillis())||System.currentTimeMillis()-t>=CatalogCache.FRESH_MS))load(false);else render();}
+    @Override protected void onResume(){super.onResume();active=true;if(states.isEmpty()||states.values().stream().anyMatch(v->v.equals("загрузка")||v.startsWith("обновление"))||retryDue(TrackerBrowse.RUTOR)||retryDue(TrackerBrowse.RT)||(!series&&retryDue(ARCHIVE)))load(false);else render();}
     @Override protected void onPause(){active=false;cancel();metaGeneration++;metaPool.getQueue().clear();loading.clear();super.onPause();}
     @Override protected void onDestroy(){cancel();pool.shutdownNow();metaPool.shutdownNow();super.onDestroy();}
     @Override protected void onSaveInstanceState(Bundle b){b.putBoolean("popular",popular);b.putBoolean("saved",savedOnly);b.putInt("quality",quality);b.putString("sourceFilter",sourceFilter);b.putString("query",query.getText().toString());super.onSaveInstanceState(b);}

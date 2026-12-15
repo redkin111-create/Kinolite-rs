@@ -44,7 +44,7 @@ public final class TorrentActivity extends Activity {
     private MagnetInput currentMagnet;
     private java.util.List<TorrentFileOrder.Entry> currentFiles=java.util.Collections.emptyList();
     private int requestedNext=-1;
-    private Runnable pendingSwitch;
+    private Runnable pendingSwitch,deferredInput;
     private AlertDialog nextDialog;
     private String nativeDetail="";
     private String descriptorId,historyId,fileKey,activeArchiveId;
@@ -56,7 +56,7 @@ public final class TorrentActivity extends Activity {
     private PlayerView surface;
     private LinearLayout panel,top;
     private TextView status,title;
-    private Button pick,catalog,magnetButton;
+    private Button pick,catalog,magnetButton,cancelLoad;
     private AlertDialog choice;
     private final Runnable poll=new Runnable(){public void run(){pollStatus();}};
     private final Runnable saveTick=new Runnable(){public void run(){if(active&&playing&&player!=null){try{saveProgress();}catch(RuntimeException ignored){}ui.postDelayed(this,SAVE_INTERVAL_MS);}}};
@@ -78,6 +78,7 @@ public final class TorrentActivity extends Activity {
         panel.addView(catalog,new LinearLayout.LayoutParams(dp(220),dp(44)));
         magnetButton=TvUi.button(this,"Открыть magnet");magnetButton.setOnClickListener(v->chooseMagnet());
         panel.addView(magnetButton,new LinearLayout.LayoutParams(dp(220),dp(44)));
+        cancelLoad=TvUi.button(this,"Отменить загрузку");cancelLoad.setVisibility(View.GONE);cancelLoad.setOnClickListener(v->fail("Загрузка отменена."));panel.addView(cancelLoad,new LinearLayout.LayoutParams(dp(220),dp(44)));
         autoNext=getPreferences(MODE_PRIVATE).getBoolean("autoNext",false);
         android.widget.CheckBox advance=new android.widget.CheckBox(this);advance.setText("Автопереход к следующей серии");advance.setTextColor(Color.WHITE);advance.setChecked(autoNext);
         advance.setOnCheckedChangeListener((b,on)->{autoNext=on;getPreferences(MODE_PRIVATE).edit().putBoolean("autoNext",on).apply();});panel.addView(advance);
@@ -114,11 +115,11 @@ public final class TorrentActivity extends Activity {
         super.onActivityResult(request,result,data);
         if(result!=RESULT_OK||data==null||session!=0||input!=null||switching)return;
         if(request==PICK_ARCHIVE){
-            String id=data.getStringExtra("archive_id");if(ArchiveTorrentIndex.idValid(id))readDescriptor(()->ArchiveTorrentIndex.descriptor(id),"Проверка источника и загрузка .torrent…",id);return;
+            String id=data.getStringExtra("archive_id");if(ArchiveTorrentIndex.idValid(id))acceptInput(()->readDescriptor(()->ArchiveTorrentIndex.descriptor(id),"Проверка источника и загрузка .torrent…",id));return;
         }
         if(request!=PICK||data.getData()==null)return;
         Uri uri=data.getData();if(!"content".equals(uri.getScheme()))return;
-        readDescriptor(()->{try(InputStream in=getContentResolver().openInputStream(uri)){return PlaylistInput.read(in,MAX_META,0);}},"Чтение файла…",null);
+        acceptInput(()->readDescriptor(()->{try(InputStream in=getContentResolver().openInputStream(uri)){return PlaylistInput.read(in,MAX_META,0);}},"Чтение файла…",null));
     }
     private void chooseMagnet(){
         if(!active||session!=0||input!=null||switching)return;
@@ -146,9 +147,15 @@ public final class TorrentActivity extends Activity {
         currentMagnet=magnet;currentDescriptor=null;activeArchiveId=null;fileKey=null;selectedFile=-1;requestedNext=-1;lastSaved=-1;ended=false;choosing=false;
         ui.post(poll);
     }
-    private void setSourceEnabled(boolean enabled){pick.setEnabled(enabled);catalog.setEnabled(enabled);magnetButton.setEnabled(enabled);}
+    private void setSourceEnabled(boolean enabled){
+        pick.setEnabled(enabled);catalog.setEnabled(enabled);magnetButton.setEnabled(enabled);
+        cancelLoad.setVisibility(enabled?View.GONE:View.VISIBLE);
+        if(!enabled)cancelLoad.requestFocus();
+    }
+    private void acceptInput(Runnable action){if(isFinishing()||isDestroyed())return;if(active)action.run();else deferredInput=action;}
     private interface DescriptorInput{byte[] read()throws Exception;}
     private void readDescriptor(DescriptorInput source,String message,String archiveId){
+        if(!active||isFinishing()||isDestroyed()||session!=0||input!=null||switching)return;
         int token=++generation;setSourceEnabled(false);status.setText(message);
         input=worker.submit(()->{
             byte[] bytes=null;
@@ -157,7 +164,7 @@ public final class TorrentActivity extends Activity {
             String identity=TorrentResume.identity(descriptor);
             String infoHash=TorrentIdentity.infoHash(descriptor);
             runOnUiThread(()->{
-                if(token!=generation||isDestroyed()||isFinishing())return;
+                if(token!=generation||isDestroyed()||isFinishing()||!active)return;
                 input=null;
                 if(identity==null){fail("Не удалось получить разрешённый .torrent. Проверьте источник. Максимум 1 МиБ.");return;}
                 try{session=TorrentNative.begin(descriptor,new File(getCacheDir(),"torrent-v1").getAbsolutePath());}
@@ -170,7 +177,7 @@ public final class TorrentActivity extends Activity {
         });
     }
     private void pollStatus(){
-        if(session<=0||isFinishing()||isDestroyed())return;
+        if(session<=0||isFinishing()||isDestroyed()||!active)return;
         try{
             String raw=TorrentNative.status(session);
             if(raw==null||raw.length()>256*1024){fail("Сессия недоступна.");return;}
@@ -322,6 +329,7 @@ public final class TorrentActivity extends Activity {
             final int playbackGeneration=generation;
             player=new SinglePlayer(this,surface,new SinglePlayer.Events(){
                 public void status(String msg){
+                    if(generation!=playbackGeneration||!playing)return;
                     if(msg.startsWith("Ошибка"))ui.post(()->{if(playing&&generation==playbackGeneration)fail("Не удалось воспроизвести видео. Проверьте раздающих и формат файла.");});
                     else if(msg.startsWith("Первый кадр")){playbackStatus.setVisibility(View.GONE);}
                     else{playbackStatus.setText(msg);playbackStatus.setVisibility(View.VISIBLE);}
@@ -380,7 +388,7 @@ public final class TorrentActivity extends Activity {
         ui.post(pendingSwitch);
     }
     private void stop(){
-        ui.removeCallbacks(poll);ui.removeCallbacks(saveTick);++generation;
+        ui.removeCallbacks(poll);ui.removeCallbacks(saveTick);++generation;deferredInput=null;
         if(pendingSwitch!=null){ui.removeCallbacks(pendingSwitch);pendingSwitch=null;}switching=false;
         if(nextDialog!=null){AlertDialog old=nextDialog;nextDialog=null;old.dismiss();}
         if(options!=null)options.close();
@@ -392,7 +400,7 @@ public final class TorrentActivity extends Activity {
         // Signal cancellation BEFORE releasing Media3 loaders, never wait on a worker on the UI thread.
         if(id>0)try{TorrentNative.stop(id);}catch(LinkageError ignored){}
         playing=false;choosing=false;
-        if(player!=null){SinglePlayer old=player;player=null;old.close();}
+        if(player!=null){SinglePlayer old=player;player=null;try{old.close();}catch(RuntimeException ignored){}}
         descriptorId=null;historyId=null;fileKey=null;lastSaved=-1;ended=false;activeArchiveId=null;selectedFile=-1;
         currentDescriptor=null;currentMagnet=null;currentFiles=java.util.Collections.emptyList();requestedNext=-1;nativeDetail="";
     }
@@ -406,6 +414,7 @@ public final class TorrentActivity extends Activity {
     @Override public void onWindowFocusChanged(boolean focus){super.onWindowFocusChanged(focus);if(focus&&playing)immersive();}
     @Override protected void onResume(){
         super.onResume();active=true;
+        Runnable action=deferredInput;deferredInput=null;if(action!=null){launchConsumed=true;action.run();}
         if(!launchConsumed){
             launchConsumed=true;String id=getIntent().getStringExtra("archive_id"),q=getIntent().getStringExtra("archive_query");
             if(ArchiveTorrentIndex.idValid(id))ui.post(()->confirmArchive(id));
