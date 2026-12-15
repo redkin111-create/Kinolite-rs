@@ -32,3 +32,6 @@ Official pages (18) are separate, explicitly external browser, not native stream
 - Матч ТВ: https://premier.one/tv/matchtv
 - МИР: https://mir24.tv/live
 - СТС Kids: https://start.ru/channel/sts-kids-hd
+
+## Проверка веб-адресов 15.12.2026
+По доступным индексированным страницам подтверждены разделы эфира вещателей: ТНТ4 — https://tnt4.ru/live; СТС Love — https://ctclove.ru/online; Домашний — https://domashniy.ru/online; Пятница! — https://friday.ru/live; Че! — https://chetv.ru/online; Ю — https://www.u-tv.ru/online/; Муз-ТВ — https://muz-tv.ru/online/; Матч ТВ — https://matchtv.ru/video/channel. Суббота! — https://subbota.tv/ и 2×2 — https://2x2tv.ru/ подтверждены как сайты каналов с разделом эфира, прямой путь не подтверждён; помечены «сайт канала». Наличие страницы РЕН ТВ на PREMIER подтверждено, адрес не менялся. Для ТВ-3, ТВЦ и других неизменённых ссылок проверка конкретной страницы в этом проходе не завершена. Это проверка адресов, не воспроизведения на устройстве, прав на распространение, геодоступности или нативного HLS. Нативный M3U не менялся. СТС Love публикует отдельные условия OTT на https://ctclove.ru/ott; доступность веб-эфира сама по себе не означает разрешение на встраивание произвольного потока.

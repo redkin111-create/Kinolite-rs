@@ -14,20 +14,20 @@ final class OfficialLivePages {
     private static final String[][] ROWS={
         {"ТНТ","https://tnt-online.ru/live","https://i.imgur.com/1WqIPOB.png"},
         {"СТС","https://ctc.ru/online/","https://i.imgur.com/y9bpqUD.png"},
-        {"Домашний","https://premier.one/tv/domashniy","https://i.imgur.com/e8wlMIt.png"},
-        {"ТНТ4","https://premier.one/tv/tnt4","https://i.imgur.com/gBokU5i.png"},
-        {"СТС Love","https://premier.one/tv/sts_love",""},
-        {"Пятница!","https://premier.one/tv/pyatnica","https://i.imgur.com/rS11zVB.png"},
-        {"Суббота!","https://premier.one/tv/subbota","https://i.imgur.com/nsk8PpB.png"},
-        {"Че!","https://premier.one/tv/che",""},
-        {"2×2","https://premier.one/tv/2x2",""},
+        {"Домашний","https://domashniy.ru/online","https://i.imgur.com/e8wlMIt.png"},
+        {"ТНТ4","https://tnt4.ru/live","https://i.imgur.com/gBokU5i.png"},
+        {"СТС Love","https://ctclove.ru/online",""},
+        {"Пятница!","https://friday.ru/live","https://i.imgur.com/rS11zVB.png"},
+        {"Суббота!","https://subbota.tv/","https://i.imgur.com/nsk8PpB.png"},
+        {"Че!","https://chetv.ru/online",""},
+        {"2×2","https://2x2tv.ru/",""},
         {"ТВ-3","https://premier.one/tv/tv3",""},
-        {"Ю","https://premier.one/tv/utv","https://i.imgur.com/KDZvt0Q.png"},
-        {"Муз-ТВ","https://premier.one/tv/muztv","https://i.imgur.com/Ml3qqOF.png"},
+        {"Ю","https://www.u-tv.ru/online/","https://i.imgur.com/KDZvt0Q.png"},
+        {"Муз-ТВ","https://muz-tv.ru/online/","https://i.imgur.com/Ml3qqOF.png"},
         {"РЕН ТВ","https://premier.one/tv/ren_tv","https://i.imgur.com/18TAzYV.png"},
         {"Пятый канал","https://www.5-tv.ru/live/","https://i.imgur.com/u8Q69D9.png"},
         {"ТВ Центр","https://premier.one/tv/tvc","https://i.imgur.com/ZP0D6Rd.png"},
-        {"Матч ТВ","https://premier.one/tv/matchtv","https://i.imgur.com/kFdooR4.png"},
+        {"Матч ТВ","https://matchtv.ru/video/channel","https://i.imgur.com/kFdooR4.png"},
         {"МИР","https://mir24.tv/live","https://i.imgur.com/L2slsbG.png"},
         {"СТС Kids","https://start.ru/channel/sts-kids-hd",""}
     };
@@ -46,10 +46,10 @@ final class OfficialLivePages {
                     title=TvUi.label(activity,"",16,Color.WHITE);title.setPadding(TvUi.dp(activity,10),0,0,0);
                     row.addView(title,new LinearLayout.LayoutParams(0,-2,1));row.setTag(new View[]{art,title});
                 }
-                String[] item=getItem(pos);title.setText(item[0]+"  •  веб-эфир");ArtworkLoader.bind(art,item[2]);return row;
+                String[] item=getItem(pos);title.setText(item[0]+("https://subbota.tv/".equals(item[1])||"https://2x2tv.ru/".equals(item[1])?"  •  сайт канала":"  •  веб-эфир"));ArtworkLoader.bind(art,item[2]);return row;
             }
         });
-        AlertDialog dialog=new AlertDialog.Builder(activity).setTitle("Официальные веб-эфиры")
+        AlertDialog dialog=new AlertDialog.Builder(activity).setTitle("Веб-эфиры и сайты каналов")
             .setView(list).setNegativeButton("Назад",null).create();
         list.setOnItemClickListener((parent,view,pos,id)->{
             if(pos<0||pos>=ROWS.length)return;
