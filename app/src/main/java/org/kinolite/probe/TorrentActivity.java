@@ -39,7 +39,10 @@ public final class TorrentActivity extends Activity {
     private Future<?> input;
     private long session;
     private int generation;
-    private boolean active,choosing,playing,launchConsumed;
+    private boolean active,choosing,playing,launchConsumed,ended;
+    private String descriptorId,fileKey;
+    private long lastSaved=-1;
+    private static final long SAVE_INTERVAL_MS=30000L;
     private SinglePlayer player;
     private PlayerView surface;
     private LinearLayout panel,top;
@@ -47,6 +50,7 @@ public final class TorrentActivity extends Activity {
     private Button pick,catalog;
     private AlertDialog choice;
     private final Runnable poll=new Runnable(){public void run(){pollStatus();}};
+    private final Runnable saveTick=new Runnable(){public void run(){if(active&&playing&&player!=null){saveProgress();ui.postDelayed(this,SAVE_INTERVAL_MS);}}};
     @Override public void onCreate(Bundle state){
         super.onCreate(state);getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         FrameLayout root=new FrameLayout(this);root.setBackgroundColor(Color.BLACK);
@@ -106,13 +110,15 @@ public final class TorrentActivity extends Activity {
             byte[] bytes=null;
             try{bytes=source.read();}catch(Exception ignored){}
             byte[] descriptor=bytes;
+            String identity=TorrentResume.identity(descriptor);
             runOnUiThread(()->{
                 if(token!=generation||isDestroyed()||isFinishing())return;
                 input=null;
-                if(descriptor==null||descriptor.length==0){fail("Не удалось получить разрешённый .torrent. Проверьте источник. Максимум 1 МиБ.");return;}
+                if(identity==null){fail("Не удалось получить разрешённый .torrent. Проверьте источник. Максимум 1 МиБ.");return;}
                 try{session=TorrentNative.begin(descriptor,new File(getCacheDir(),"torrent-v1").getAbsolutePath());}
                 catch(LinkageError|RuntimeException e){session=0;}
                 if(session<=0){fail("Движок недоступен или предыдущая сессия ещё очищается.");return;}
+                descriptorId=identity;fileKey=null;lastSaved=-1;ended=false;
                 choosing=false;status.setText("Проверка раздачи…");ui.post(poll);
             });
         });
@@ -126,21 +132,21 @@ public final class TorrentActivity extends Activity {
             if("choose".equals(state)&&!choosing){
                 choosing=true;JSONArray files=data.getJSONArray("files");
                 if(files.length()==0||files.length()>128){fail("Видеофайлы не найдены.");return;}
-                ArrayList<String> labels=new ArrayList<>();ArrayList<Integer> indices=new ArrayList<>();
+                ArrayList<String> labels=new ArrayList<>();ArrayList<String> names=new ArrayList<>();ArrayList<Integer> indices=new ArrayList<>();
+                ResumeHistory history=history();
                 for(int i=0;i<files.length();i++){
                     JSONObject file=files.getJSONObject(i);
                     long size=file.getLong("size");int index=file.getInt("index");
                     String name=file.getString("name");
                     if(index<0||size<=1||size>MAX_SIZE||name.length()>1024)continue;
-                    labels.add(name+"  •  "+String.format(Locale.ROOT,"%.1f МиБ",size/1048576.0));indices.add(index);
+                    long position=history.get(descriptorId,TorrentResume.fileKey(index));
+                    labels.add(name+"  /  "+String.format(Locale.ROOT,"%.1f МиБ",size/1048576.0)+(position>0?"\nПродолжить с "+formatTime(position):""));names.add(name);indices.add(index);
                 }
                 if(indices.isEmpty()){fail("Подходящие видеофайлы отсутствуют.");return;}
-                if(indices.size()==1){title.setText(labels.get(0));if(TorrentNative.select(session,indices.get(0))!=1)fail("Не удалось выбрать видео.");else{status.setText("Подключение к раздаче…");ui.postDelayed(poll,300);}return;}
+                if(indices.size()==1){if(selectFile(indices.get(0),names.get(0)))ui.postDelayed(poll,300);return;}
                 choice=new AlertDialog.Builder(this).setTitle("Выберите видео")
                     .setItems(labels.toArray(new String[0]),(d,w)->{
-                        choice=null;title.setText(labels.get(w));
-                        if(TorrentNative.select(session,indices.get(w))!=1)fail("Не удалось выбрать видео.");
-                        else status.setText("Подключение к раздаче…");
+                        choice=null;selectFile(indices.get(w),names.get(w));
                     }).setNegativeButton("Отмена",(d,w)->fail("Просмотр отменён.")).create();
                 choice.setOnCancelListener(d->fail("Просмотр отменён."));choice.show();
             }else if("ready".equals(state)&&!playing){
@@ -161,6 +167,28 @@ public final class TorrentActivity extends Activity {
             ui.postDelayed(poll,300);
         }catch(Exception|LinkageError e){fail("Ошибка торрент-движка.");}
     }
+    private boolean selectFile(int index,String name){
+        if(session<=0||TorrentNative.select(session,index)!=1){fail("Не удалось выбрать видео.");return false;}
+        fileKey=TorrentResume.fileKey(index);title.setText(name);
+        status.setText("Подключение к раздаче…");
+        return true;
+    }
+    private ResumeHistory history(){
+        return ResumeHistory.decode(getSharedPreferences("torrent_history",MODE_PRIVATE).getString("positions",""));
+    }
+    private static String formatTime(long ms){
+        long seconds=ms/1000;
+        return String.format(Locale.ROOT,"%d:%02d:%02d",seconds/3600,(seconds/60)%60,seconds%60);
+    }
+    private void saveProgress(){
+        if(descriptorId==null||fileKey==null||player==null)return;
+        if(!TorrentResume.shouldSave(player.hasRenderedFrame(),ended))return;
+        long position=ended?0:player.position();
+        if(position==lastSaved)return;
+        ResumeHistory h=history();h.save(descriptorId,fileKey,position,-1,ended,false);
+        getSharedPreferences("torrent_history",MODE_PRIVATE).edit().putString("positions",h.encode()).apply();
+        lastSaved=position;
+    }
     private void immersive(){
         if(Build.VERSION.SDK_INT>=30){
             getWindow().setDecorFitsSystemWindows(false);
@@ -171,18 +199,23 @@ public final class TorrentActivity extends Activity {
     private void startPlayer(long size){
         playing=true;panel.setVisibility(View.GONE);surface.setVisibility(View.VISIBLE);top.setVisibility(View.VISIBLE);immersive();surface.requestFocus();
         try{
+            final int playbackGeneration=generation;
             player=new SinglePlayer(this,surface,new SinglePlayer.Events(){
                 public void status(String msg){
-                    if(msg.startsWith("Ошибка"))ui.post(()->{if(playing)fail("Не удалось воспроизвести видео. Проверьте раздающих и формат файла.");});
+                    if(msg.startsWith("Ошибка"))ui.post(()->{if(playing&&generation==playbackGeneration)fail("Не удалось воспроизвести видео. Проверьте раздающих и формат файла.");});
                     else if(msg.startsWith("Первый кадр"))top.setVisibility(View.GONE);
                 }
-                public void ended(){ui.post(()->fail("Просмотр завершён. Сеанс остановлен."));}
+                public void ended(){if(generation!=playbackGeneration||!playing)return;ended=true;saveProgress();ui.post(()->{if(playing&&generation==playbackGeneration)fail("Просмотр завершён. Сеанс остановлен.");});}
             });
-            player.openTorrent(TorrentDataSource.source(Uri.parse("kinolite-torrent://session/"+session),TorrentNative.reader(session,size)),0);
+            long resume=history().get(descriptorId,fileKey);lastSaved=resume;
+            player.openTorrent(TorrentDataSource.source(Uri.parse("kinolite-torrent://session/"+session),TorrentNative.reader(session,size)),resume);
+            ui.removeCallbacks(saveTick);ui.postDelayed(saveTick,SAVE_INTERVAL_MS);
         }catch(RuntimeException e){fail("Не удалось запустить плеер.");}
     }
     private void stop(){
-        ui.removeCallbacks(poll);++generation;
+        ui.removeCallbacks(poll);ui.removeCallbacks(saveTick);++generation;
+        // Save before releasing the player, but a storage failure must never block session cleanup.
+        try{saveProgress();}catch(RuntimeException ignored){}
         if(input!=null){input.cancel(true);input=null;}
         if(choice!=null){AlertDialog old=choice;choice=null;old.dismiss();}
         long id=session;session=0;
@@ -190,6 +223,7 @@ public final class TorrentActivity extends Activity {
         if(id>0)try{TorrentNative.stop(id);}catch(LinkageError ignored){}
         playing=false;choosing=false;
         if(player!=null){SinglePlayer old=player;player=null;old.close();}
+        descriptorId=null;fileKey=null;lastSaved=-1;ended=false;
     }
     private void fail(String msg){
         stop();surface.setVisibility(View.GONE);top.setVisibility(View.GONE);panel.setVisibility(View.VISIBLE);
