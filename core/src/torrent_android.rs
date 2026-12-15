@@ -16,7 +16,7 @@ static SLOT:Mutex<Option<Arc<Control>>>=Mutex::new(None);
 static NEXT:AtomicU64=AtomicU64::new(1);
 enum Command {
     Select(usize),
-    Read(u64,usize,mpsc::SyncSender<Option<Vec<u8>>>),
+    Read(u64,usize,std::time::Instant,mpsc::SyncSender<Option<Vec<u8>>>),
 }
 struct Control {
     id:u64, cancel:AtomicBool, finished:AtomicBool,
@@ -86,10 +86,11 @@ async fn serve(c:&Control,rx:&mut async_mpsc::Receiver<Command>,meta:Vec<u8>,ses
     if files.is_empty(){bail!("no video files")}
     if fs2::available_space(dir)?<total.saturating_add(MARGIN){bail!("insufficient disk space")}
     c.status(json!({"state":"choose","total":total,"files":files.iter().map(|(i,len,name)|json!({"index":i,"size":len,"name":name})).collect::<Vec<_>>()}));
+    let selection_deadline=tokio::time::Instant::now()+Duration::from_secs(180);
     let selected=loop{
-        match command(c,rx).await{
+        match tokio::time::timeout_at(selection_deadline,command(c,rx)).await.context("selection timeout")?{
             Some(Command::Select(i))=>break i,
-            Some(Command::Read(_,_,reply))=>{let _=reply.send(None);},
+            Some(Command::Read(_,_,_,reply))=>{let _=reply.send(None);},
             None=>return Ok(()),
         }
     };
@@ -107,7 +108,8 @@ async fn serve(c:&Control,rx:&mut async_mpsc::Receiver<Command>,meta:Vec<u8>,ses
     loop{
         match command(c,rx).await{
             Some(Command::Select(_))=>{},
-            Some(Command::Read(at,len,reply))=>{
+            Some(Command::Read(at,len,deadline,reply))=>{
+                if std::time::Instant::now()>=deadline{let _=reply.send(None);continue}
                 let result=async{
                     if at>size||len==0||len>CHUNK{bail!("range")}
                     if at==size{return Ok(Vec::new())}
@@ -151,7 +153,7 @@ fn start(meta:Vec<u8>,root:PathBuf,fixture_peer:Option<SocketAddr>)->Result<u64>
                 // Only expose controlled messages, never tracker addresses or paths.
                 let message=match e.to_string().as_str(){
                     "torrent exceeds 2 GiB"=>"too_large","insufficient disk space"=>"disk",
-                    "no video files"=>"no_video","timeout"=>"timeout","unsafe path"|"unsupported layout"=>"invalid_layout",
+                    "no video files"=>"no_video","timeout"|"selection timeout"=>"timeout","unsafe path"|"unsupported layout"=>"invalid_layout",
                     _=>"torrent_error",
                 };
                 json!({"state":"error","code":message})
@@ -206,8 +208,8 @@ fn read_chunk(id:i64,at:u64,len:usize)->Option<Vec<u8>>{
     if len==0||len>CHUNK{return None}
     let c=get(id)?;if c.cancelled()||c.finished.load(Ordering::Acquire){return None}
     let (tx,rx)=mpsc::sync_channel(1);
-    c.tx.try_send(Command::Read(at,len,tx)).ok()?;
     let deadline=std::time::Instant::now()+WAIT+WAIT+Duration::from_secs(1);
+    c.tx.try_send(Command::Read(at,len,deadline,tx)).ok()?;
     loop{
         if c.cancelled()||std::time::Instant::now()>=deadline{return None}
         match rx.recv_timeout(Duration::from_millis(50)){
