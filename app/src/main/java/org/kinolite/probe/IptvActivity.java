@@ -45,7 +45,8 @@ public final class IptvActivity extends Activity {
     private ListView channelList;
     private String id,group,query;
     private List<CatalogSnapshot.Item> all=new ArrayList<>(),channels=new ArrayList<>();
-    private boolean forceHls,zoom,drawerOpen,started,failed;
+    private boolean forceHls,zoom,drawerOpen,started,failed,favoritesOnly;
+    private java.util.Map<String,String> channelKeys=java.util.Collections.emptyMap();
     private int quality=720,guideGeneration;
     private Future<?> guideTask;
     private Dialog modal;
@@ -68,7 +69,15 @@ public final class IptvActivity extends Activity {
 
         CatalogSnapshot snapshot=CatalogSnapshot.parse(NativeCore.catalog(NativeCore.CHANNELS,"",""),NativeCore.CHANNELS);
         if("ok".equals(snapshot.status))all=new ArrayList<>(snapshot.items);
-        channels=ChannelNavigation.select(all,group,query,id);
+        favoritesOnly=saved==null?getIntent().getBooleanExtra("favoritesOnly",false):saved.getBoolean("favoritesOnly",false);
+        channelKeys=ChannelPins.unique(all);
+        java.util.List<CatalogSnapshot.Item> selection=new ArrayList<>(all);
+        if(favoritesOnly){
+            java.util.Set<String> pins=ChannelPins.ids(channelKeys,ChannelPreferences.favorites(this));
+            selection.removeIf(item->!pins.contains(item.id));
+            if(ChannelNavigation.index(selection,id)<0){favoritesOnly=false;selection=new ArrayList<>(all);}
+        }
+        channels=ChannelNavigation.select(selection,group,query,id);
         root=new FrameLayout(this);root.setBackgroundColor(Color.BLACK);
         surface=new PlayerView(this);surface.setUseController(false);
         surface.setResizeMode(zoom?AspectRatioFrameLayout.RESIZE_MODE_ZOOM:AspectRatioFrameLayout.RESIZE_MODE_FIT);
@@ -122,7 +131,7 @@ public final class IptvActivity extends Activity {
         TextView drawerTitle=TvUi.label(this,"Телеканалы",20,Color.WHITE);drawer.addView(drawerTitle);
         LinearLayout drawerActions=new LinearLayout(this);
         Button done=button(drawerActions,"Назад",this::closeDrawer);
-        button(drawerActions,"Все каналы",()->{group=null;query="";channels=new ArrayList<>(all);updateChannel();refreshDrawer();});
+        button(drawerActions,"Все каналы",()->{group=null;query="";favoritesOnly=false;channels=new ArrayList<>(all);updateChannel();refreshDrawer();});
         drawer.addView(drawerActions,new LinearLayout.LayoutParams(-1,dp(42)));
         channelList=new ListView(this);channelList.setItemsCanFocus(false);channelList.setChoiceMode(ListView.CHOICE_MODE_SINGLE);
         channelList.setSelector(TvUi.shape(this,0xff26483f,TvUi.ACCENT));
@@ -195,7 +204,7 @@ public final class IptvActivity extends Activity {
         try{
             if(player==null)player=new SinglePlayer(this,surface,new SinglePlayer.Events(){
                 @Override public void status(String text){
-                    if(text.startsWith("Первый кадр")){failed=false;busy.setVisibility(View.GONE);scheduleHide();}
+                    if(text.startsWith("Первый кадр")){failed=false;busy.setVisibility(View.GONE);ChannelPreferences.remember(IptvActivity.this,channelKeys.get(id));scheduleHide();}
                     else displayStatus(text,text.startsWith("Ошибка"));
                 }
                 @Override public void ended(){displayStatus("Трансляция завершилась. Переподключитесь.",true);}
@@ -291,7 +300,7 @@ public final class IptvActivity extends Activity {
     }
     @Override protected void onSaveInstanceState(Bundle out){
         out.putString("channel_id",id);out.putString("channel_group",group);out.putString("channel_query",query);
-        out.putBoolean("force_hls",forceHls);out.putBoolean("zoom",zoom);out.putInt("quality",quality);super.onSaveInstanceState(out);
+        out.putBoolean("favoritesOnly",favoritesOnly);out.putBoolean("force_hls",forceHls);out.putBoolean("zoom",zoom);out.putInt("quality",quality);super.onSaveInstanceState(out);
     }
     private void release(){ui.removeCallbacks(hide);if(player!=null){SinglePlayer old=player;player=null;old.close();}}
     @Override protected void onPause(){

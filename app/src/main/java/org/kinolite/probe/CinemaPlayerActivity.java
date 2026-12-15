@@ -20,6 +20,9 @@ import androidx.media3.ui.PlayerView;
 public final class CinemaPlayerActivity extends Activity {
     private SinglePlayer player;private VodOptions options;private PlayerView view;private TextView status;private LinearLayout top;
     private String id,title,url,credit;private long resume;
+    private boolean completed;
+    private final android.os.Handler ui=new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable saveTick=new Runnable(){public void run(){if(player!=null){try{checkpoint();}catch(RuntimeException ignored){}ui.postDelayed(this,30000);}}};
     @Override public void onCreate(Bundle state){
         super.onCreate(state);id=getIntent().getStringExtra("id");title=getIntent().getStringExtra("title");
         url=getIntent().getStringExtra("url");credit=getIntent().getStringExtra("credit");
@@ -55,14 +58,33 @@ public final class CinemaPlayerActivity extends Activity {
         if(player==null)try{
             player=new SinglePlayer(this,view,new SinglePlayer.Events(){
                 public void status(String message){if(message.startsWith("Первый кадр"))status.setVisibility(View.GONE);else{status.setText(message);status.setVisibility(View.VISIBLE);}}
-                public void ended(){save(0);status.setText("Просмотр завершён");status.setVisibility(View.VISIBLE);}
+                public void ended(){completed=true;resume=0;try{save(0);}catch(RuntimeException ignored){}status.setText("Просмотр завершён");status.setVisibility(View.VISIBLE);}
+                public void state(int state,boolean playing){if(state==androidx.media3.common.Player.STATE_BUFFERING){status.setText("Буферизация…");status.setVisibility(View.VISIBLE);}else if(state==androidx.media3.common.Player.STATE_READY&&player!=null&&player.hasRenderedFrame())status.setVisibility(View.GONE);}
             });
             options.apply();
-            player.open(new MediaItem.Builder().setMediaId(id).setUri(url).build(),resume);
+            completed=false;player.open(new MediaItem.Builder().setMediaId(id).setUri(url).build(),resume);
+            ui.removeCallbacks(saveTick);ui.postDelayed(saveTick,30000);
         }catch(RuntimeException e){status.setText("Не удалось открыть видео");status.setVisibility(View.VISIBLE);}
     }
-    private void release(){if(options!=null)options.close();if(player!=null){SinglePlayer old=player;player=null;resume=old.position();save(resume);old.close();}}
+    @Override public boolean dispatchKeyEvent(android.view.KeyEvent event){
+        if(player!=null&&options!=null&&!options.isOpen()){
+            int k=event.getKeyCode();
+            if(k==android.view.KeyEvent.KEYCODE_MENU||k==android.view.KeyEvent.KEYCODE_MEDIA_REWIND||k==android.view.KeyEvent.KEYCODE_MEDIA_FAST_FORWARD){
+                if(event.getAction()==android.view.KeyEvent.ACTION_DOWN&&event.getRepeatCount()==0){
+                    if(k==android.view.KeyEvent.KEYCODE_MENU)options.open();else options.seek(k==android.view.KeyEvent.KEYCODE_MEDIA_REWIND?-10000:10000);
+                }return true;
+            }
+        }
+        return super.dispatchKeyEvent(event);
+    }
+    private void checkpoint(){
+        if(player!=null&&(completed||player.hasRenderedFrame())){resume=completed?0:player.position();save(resume);}
+    }
+    private void release(){
+        ui.removeCallbacks(saveTick);if(options!=null)options.close();
+        if(player!=null){SinglePlayer old=player;try{checkpoint();}catch(RuntimeException ignored){}finally{player=null;old.close();}}
+    }
     @Override protected void onPause(){try{release();}finally{super.onPause();}}
     @Override protected void onStop(){try{release();}finally{super.onStop();}}
-    @Override protected void onSaveInstanceState(Bundle out){out.putLong("resume",player==null?resume:player.position());super.onSaveInstanceState(out);}
+    @Override protected void onSaveInstanceState(Bundle out){out.putLong("resume",completed?0:player==null||!player.hasRenderedFrame()?resume:player.position());super.onSaveInstanceState(out);}
 }

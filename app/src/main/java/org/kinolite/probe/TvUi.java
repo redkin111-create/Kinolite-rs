@@ -38,6 +38,9 @@ final class TvUi {
         TextView t=new TextView(c);t.setText(value);t.setTextSize(size);t.setTextColor(color);return t;
     }
     static ArrayAdapter<CatalogSnapshot.Item> channels(Context c,List<CatalogSnapshot.Item> rows){
+        return channels(c,rows,java.util.Collections.emptySet());
+    }
+    static ArrayAdapter<CatalogSnapshot.Item> channels(Context c,List<CatalogSnapshot.Item> rows,java.util.Set<String> pinned){
         return new ArrayAdapter<CatalogSnapshot.Item>(c,0,rows){
             @Override public View getView(int pos,View recycled,ViewGroup parent){
                 LinearLayout row;TextView number,title,group;android.widget.ImageView logo;
@@ -64,7 +67,7 @@ final class TvUi {
                     stack.addView(title);stack.addView(group);row.addView(stack,new LinearLayout.LayoutParams(0,-2,1));
                     row.setTag(new View[]{number,title,group,logo});
                 }
-                CatalogSnapshot.Item item=getItem(pos);number.setText(Integer.toString(pos+1));title.setText(item.title);
+                CatalogSnapshot.Item item=getItem(pos);number.setText(Integer.toString(pos+1));title.setText((pinned.contains(item.id)?"★  ":"")+item.title);
                 group.setText(item.group.isEmpty()?"Телеканал":item.group);
                 ChannelLogos.bind(c,logo,item.id);
                 return row;

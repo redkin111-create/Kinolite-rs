@@ -205,7 +205,7 @@ public final class TorrentActivity extends Activity {
         if(descriptorId==null||fileKey==null||player==null)return;
         if(!TorrentResume.shouldSave(player.hasRenderedFrame(),ended))return;
         long position=ended?0:player.position();
-        if(position!=lastSaved||ended){
+        if(position!=lastSaved||ended||(!historyId.equals(descriptorId)&&history().get(descriptorId,fileKey)>0)){
             ResumeHistory h=history();h.save(historyId,fileKey,position,-1,ended,false);
             if(!historyId.equals(descriptorId))h.save(descriptorId,fileKey,0,-1,true,false);
             getSharedPreferences("torrent_history",MODE_PRIVATE).edit().putString("positions",h.encode()).apply();
@@ -248,6 +248,17 @@ public final class TorrentActivity extends Activity {
             player.openTorrent(TorrentDataSource.source(Uri.parse("kinolite-torrent://session/"+session),TorrentNative.reader(session,size)),resume);
             ui.removeCallbacks(saveTick);ui.postDelayed(saveTick,SAVE_INTERVAL_MS);
         }catch(RuntimeException e){fail("Не удалось запустить плеер.");}
+    }
+    @Override public boolean dispatchKeyEvent(android.view.KeyEvent event){
+        if(player!=null&&options!=null&&!options.isOpen()){
+            int k=event.getKeyCode();
+            if(k==android.view.KeyEvent.KEYCODE_MENU||k==android.view.KeyEvent.KEYCODE_MEDIA_REWIND||k==android.view.KeyEvent.KEYCODE_MEDIA_FAST_FORWARD){
+                if(event.getAction()==android.view.KeyEvent.ACTION_DOWN&&event.getRepeatCount()==0){
+                    if(k==android.view.KeyEvent.KEYCODE_MENU)options.open();else options.seek(k==android.view.KeyEvent.KEYCODE_MEDIA_REWIND?-10000:10000);
+                }return true;
+            }
+        }
+        return super.dispatchKeyEvent(event);
     }
     private void stop(){
         ui.removeCallbacks(poll);ui.removeCallbacks(saveTick);++generation;

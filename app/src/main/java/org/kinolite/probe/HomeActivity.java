@@ -47,6 +47,9 @@ public final class HomeActivity extends Activity {
     private boolean restoreChannelFocus, updatingSearch;
     private Button groupButton;
     private String selectedGroup=null;
+    private boolean favoritesOnly;
+    private java.util.Map<String,String> channelKeys=java.util.Collections.emptyMap();
+    private Button lastChannelButton;
     private final ArrayList<CatalogSnapshot.Item> visibleItems=new ArrayList<>();
 
     private Button backToSeries;
@@ -60,7 +63,7 @@ public final class HomeActivity extends Activity {
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
         // VOD screens own their state. The home catalogue remains IPTV.
-        if(saved!=null) {query=saved.getString("query","");channelQuery=saved.getString("channel_query","");selectedGroup=saved.getString("selected_group");returnChannel=saved.getString("return_channel","");restoreChannelFocus=!returnChannel.isEmpty();}
+        if(saved!=null) {query=saved.getString("query","");channelQuery=saved.getString("channel_query","");selectedGroup=saved.getString("selected_group");favoritesOnly=saved.getBoolean("favoritesOnly",false);returnChannel=saved.getString("return_channel","");restoreChannelFocus=!returnChannel.isEmpty();}
         worker.allowCoreThreadTimeOut(true);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -119,6 +122,7 @@ public final class HomeActivity extends Activity {
         LinearLayout.LayoutParams groupParams=new LinearLayout.LayoutParams(dp(128),dp(40));groupParams.setMargins(dp(6),0,dp(6),0);
         groupButton.setSingleLine(true);groupButton.setEllipsize(android.text.TextUtils.TruncateAt.END);
         toolbar.addView(groupButton,groupParams);
+        lastChannelButton=TvUi.button(this,"Последний канал");lastChannelButton.setSingleLine(true);lastChannelButton.setEllipsize(android.text.TextUtils.TruncateAt.END);lastChannelButton.setVisibility(View.GONE);toolbar.addView(lastChannelButton,new LinearLayout.LayoutParams(dp(140),dp(40)));
         guide=label("",14,Color.LTGRAY);
         guide.setVisibility(View.GONE);
         guide.setMaxLines(3);
@@ -158,14 +162,22 @@ public final class HomeActivity extends Activity {
                     play.putExtra("channel_id",item.id);
                     play.putExtra("channel_group",selectedGroup);
                     play.putExtra("channel_query",channelQuery);
+                    play.putExtra("favoritesOnly",favoritesOnly);
                     returnChannel=item.id;restoreChannelFocus=true;
                     startActivityForResult(play,PLAY_CHANNEL);
                 } else status.setText("Воспроизведение сериалов пока не подключено.");
             }
         });
         list.setOnItemLongClickListener((parent,view,position,id)->{
-            if(section!=NativeCore.CHANNELS||importing||position<0||position>=visibleItems.size()) return false;
-            loadGuide(visibleItems.get(position).id); return true;
+            if(section!=NativeCore.CHANNELS||position<0||position>=visibleItems.size())return false;
+            CatalogSnapshot.Item item=visibleItems.get(position);String key=channelKeys.get(item.id);
+            boolean pinned=key!=null&&ChannelPreferences.favorites(this).contains(key);
+            String[] actions=key==null?new String[]{"Программа передач"}:new String[]{"Программа передач",pinned?"Убрать из избранного":"В избранное"};
+            new android.app.AlertDialog.Builder(this).setTitle(item.title).setItems(actions,(d,n)->{
+                if(n==0){loadGuide(item.id);return;}
+                if(!ChannelPreferences.toggle(this,key)){android.widget.Toast.makeText(this,"Избранное заполнено",android.widget.Toast.LENGTH_SHORT).show();return;}
+                renderRows(NativeCore.CHANNELS);int at=ChannelNavigation.index(visibleItems,item.id);if(at>=0)list.setSelection(at);
+            }).setNegativeButton("Назад",null).show();return true;
         });
         panel.addView(list,new LinearLayout.LayoutParams(-1,0,1));
         more=tab("Следующая страница",NativeCore.SERIES);
@@ -225,7 +237,7 @@ public final class HomeActivity extends Activity {
                 if(kind==NativeCore.CHANNELS&&restoreChannelFocus){
                     restoreChannelFocus=false;int index=ChannelNavigation.index(visibleItems,returnChannel);
                     if(index<0&&ChannelNavigation.index(snapshot.items,returnChannel)>=0){
-                        selectedGroup=null;channelQuery="";updatingSearch=true;search.setText("");updatingSearch=false;
+                        selectedGroup=null;favoritesOnly=false;channelQuery="";updatingSearch=true;search.setText("");updatingSearch=false;
                         renderRows(kind);index=ChannelNavigation.index(visibleItems,returnChannel);
                     }
                     if(index>=0){list.requestFocus();list.setSelection(index);}
@@ -238,26 +250,40 @@ public final class HomeActivity extends Activity {
     private void renderRows(int kind) {
         visibleItems.clear();
         ArrayList<String> labels=new ArrayList<>();
+        java.util.Set<String> pinned=java.util.Collections.emptySet();
+        if(kind==NativeCore.CHANNELS){channelKeys=ChannelPins.unique(snapshot.items);pinned=ChannelPins.ids(channelKeys,ChannelPreferences.favorites(this));}
         for(CatalogSnapshot.Item item:snapshot.items) {
-            if(kind==NativeCore.CHANNELS&&!ChannelNavigation.matches(item,selectedGroup,channelQuery)) continue;
+            if(kind==NativeCore.CHANNELS&&(!ChannelNavigation.matches(item,selectedGroup,channelQuery)||(favoritesOnly&&!pinned.contains(item.id))))continue;
             visibleItems.add(item);
             labels.add(kind==NativeCore.EPISODES?"Сезон "+item.season+" • Серия "+item.number+" — "+item.title:item.title);
         }
-        groupButton.setText(selectedGroup==null?"Все группы":selectedGroup.isEmpty()?"Без группы":selectedGroup);
-        if(kind==NativeCore.CHANNELS){list.setAdapter(TvUi.channels(this,new ArrayList<>(visibleItems)));if("ok".equals(snapshot.status)){status.setText("Каналы: "+visibleItems.size()+" из "+snapshot.items.size());status.setVisibility(View.VISIBLE);}}
-        else list.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_list_item_activated_1,labels));
+        groupButton.setText(favoritesOnly?"Избранное":selectedGroup==null?"Все группы":selectedGroup.isEmpty()?"Без группы":selectedGroup);
+        if(kind==NativeCore.CHANNELS){
+            list.setAdapter(TvUi.channels(this,new ArrayList<>(visibleItems),pinned));
+            if("ok".equals(snapshot.status)){status.setText("Каналы: "+visibleItems.size()+" из "+snapshot.items.size()+(favoritesOnly?" · избранное":""));status.setVisibility(View.VISIBLE);}
+            if(lastChannelButton!=null){
+                String last=ChannelPins.resolve(channelKeys,ChannelPreferences.last(this));int at=ChannelNavigation.index(snapshot.items,last);
+                lastChannelButton.setVisibility(at>=0?View.VISIBLE:View.GONE);
+                if(at>=0){CatalogSnapshot.Item item=snapshot.items.get(at);lastChannelButton.setText("Последний: "+item.title);
+                    lastChannelButton.setOnClickListener(v->{
+                        if(importing||section!=NativeCore.CHANNELS)return;
+                        Intent play=new Intent(this,IptvActivity.class).putExtra("channel_id",item.id);
+                        returnChannel=item.id;restoreChannelFocus=true;startActivityForResult(play,PLAY_CHANNEL);
+                    });}
+            }
+        }else list.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_list_item_activated_1,labels));
     }
     private void chooseGroup() {
         if(importing||section!=NativeCore.CHANNELS) return;
         ArrayList<String> keys=new ArrayList<>();
         for(CatalogSnapshot.Item item:snapshot.items) if(!keys.contains(item.group)) keys.add(item.group);
-        ArrayList<String> labels=new ArrayList<>();labels.add("Все группы");
+        ArrayList<String> labels=new ArrayList<>();labels.add("Все группы");labels.add("Избранное");
         for(String key:keys) labels.add(key.isEmpty()?"Без группы":key);
         new android.app.AlertDialog.Builder(this).setTitle("Группы телеканалов")
             .setItems(labels.toArray(new String[0]),(d,w)->{
                 if(section!=NativeCore.CHANNELS||importing) return;
-                selectedGroup=w==0?null:keys.get(w-1);clearGuide();renderRows(NativeCore.CHANNELS);
-            }).show();
+                favoritesOnly=w==1;selectedGroup=w<2?null:keys.get(w-2);clearGuide();renderRows(NativeCore.CHANNELS);
+            }).setNegativeButton("Назад",null).show();
     }
     private void pickXmltv() {
         Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);
@@ -453,7 +479,7 @@ public final class HomeActivity extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle out) {
         out.putInt(STATE_SECTION, section);
-        out.putString("query",query);out.putString("channel_query",channelQuery);out.putString("selected_group",selectedGroup);out.putString("return_channel",returnChannel);
+        out.putString("query",query);out.putString("channel_query",channelQuery);out.putString("selected_group",selectedGroup);out.putBoolean("favoritesOnly",favoritesOnly);out.putString("return_channel",returnChannel);
         super.onSaveInstanceState(out);
     }
 }

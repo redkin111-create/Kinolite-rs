@@ -48,7 +48,8 @@ final class VodOptions {
             }
         }).setNegativeButton("Закрыть",null).create());
     }
-    private void seek(long delta){
+    boolean isOpen(){return modal!=null&&modal.isShowing();}
+    void seek(long delta){
         SinglePlayer q=current.get();if(q==null)return;Player p=q.tracksPlayer();
         if(p.isCurrentMediaItemSeekable()&&!p.isCurrentMediaItemLive())p.seekTo(VodPolicy.seek(p.getCurrentPosition(),p.getDuration(),delta));
         else Toast.makeText(activity,"Перемотка пока недоступна",Toast.LENGTH_SHORT).show();
