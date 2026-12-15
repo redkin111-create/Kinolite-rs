@@ -105,7 +105,7 @@ public final class TorrentActivity extends Activity {
         if(session!=0||input!=null||switching)return;
         new AlertDialog.Builder(this).setTitle("Потоковый просмотр")
             .setMessage("Видео загружается по частям. Участники раздачи могут видеть ваш IP, а приложение может отправлять им фрагменты. Используйте только разрешённые раздачи. После остановки временные файлы удаляются; после аварии очистка выполняется при следующем запуске торрент-сеанса.")
-            .setNegativeButton("Отмена",null).setPositiveButton("Выбрать файл",(d,w)->{
+            .setNegativeButton("Отмена",null).setNeutralButton("HTTPS-ссылка",(d,w)->chooseDescriptorUrl()).setPositiveButton("Выбрать файл",(d,w)->{
                 Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);
                 try{startActivityForResult(intent,PICK);}
                 catch(android.content.ActivityNotFoundException e){status.setText("На устройстве нет системного выбора файлов.");}
@@ -120,6 +120,23 @@ public final class TorrentActivity extends Activity {
         if(request!=PICK||data.getData()==null)return;
         Uri uri=data.getData();if(!"content".equals(uri.getScheme()))return;
         acceptInput(()->readDescriptor(()->{try(InputStream in=getContentResolver().openInputStream(uri)){return PlaylistInput.read(in,MAX_META,0);}},"Чтение файла…",null));
+    }
+    private void chooseDescriptorUrl(){
+        if(!active||session!=0||input!=null||switching)return;
+        android.widget.EditText uri=new android.widget.EditText(this);uri.setSingleLine(true);
+        uri.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        uri.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(4096)});
+        uri.setHint("https://…/video.torrent");
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Открыть разрешённый .torrent по HTTPS")
+            .setMessage("Введите адрес файла, который вы вправе использовать и распространять. Без авторизации и переадресации, до 1 МиБ. P2P может передавать фрагменты другим участникам; они могут видеть ваш IP. Адрес не сохраняется.")
+            .setView(uri).setNegativeButton("Отмена",null).setPositiveButton("Открыть",null).create();
+        dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            String address=uri.getText().toString().trim();
+            try{PlaylistInput.sourceUri(address);}catch(IllegalArgumentException e){uri.setError("Нужна корректная HTTPS-ссылка");return;}
+            uri.setText("");dialog.dismiss();
+            readDescriptor(()->DescriptorHttp.fetch(address),"Загрузка разрешённого .torrent…",null);
+        }));
+        dialog.setOnDismissListener(d->uri.setText(""));dialog.show();
     }
     private void chooseMagnet(){
         if(!active||session!=0||input!=null||switching)return;
