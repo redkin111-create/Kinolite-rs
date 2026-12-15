@@ -74,6 +74,7 @@ public final class TrackerLibraryActivity extends Activity {
     private int dp(int x){return TvUi.dp(this,x);}
     private void cancel(){generation++;for(Future<?> f:tasks)f.cancel(true);tasks.clear();pool.purge();refreshing=false;}
     private void load(boolean force){
+        if(force&&refreshing)return;
         cancel();int token=generation;refreshing=true;
         long now=System.currentTimeMillis();
         fetchedAt.entrySet().removeIf(e->!CatalogCache.usable(e.getValue(),now));
@@ -87,10 +88,10 @@ public final class TrackerLibraryActivity extends Activity {
             if(page.rows.isEmpty())page=ArchiveTorrentIndex.search("",false,1);
             List<TrackerLibrary.Release> result=new ArrayList<>();
             for(ArchiveTorrentIndex.Entry e:page.rows)result.add(new TrackerLibrary.Release(ARCHIVE,e.id,e.title,-1,false));
-            return result;
+            return new TrackerBrowse.Result(result,false);
         });
     }
-    private interface Load{List<TrackerLibrary.Release> get()throws Exception;}
+    private interface Load{TrackerBrowse.Result get()throws Exception;}
     private void submit(String name,int token,boolean force,Load load){
         try{tasks.add(pool.submit(()->{
             long now=System.currentTimeMillis();
@@ -104,7 +105,8 @@ public final class TrackerLibraryActivity extends Activity {
                 if(fresh)return;
             }
             try{
-                List<TrackerLibrary.Release> items=load.get();
+                TrackerBrowse.Result response=load.get();
+                List<TrackerLibrary.Release> items=response.rows;
                 if(Thread.currentThread().isInterrupted())return;
                 List<TrackerLibrary.Release> result=new ArrayList<>();
                 List<CatalogCache.Row> stored=new ArrayList<>();
@@ -120,6 +122,7 @@ public final class TrackerLibraryActivity extends Activity {
                 if(result.isEmpty()){
                     publish(name,token,null,"нет новых записей",true,0);return;
                 }
+                if(response.partial){publishPartial(name,token,result,saved);return;}
                 try{CatalogCache.write(cacheDir,name,series,saved,stored);}catch(IOException e){note=" (без кэша)";}
                 if(Thread.currentThread().isInterrupted())return;
                 publish(name,token,result,result.size()+" записей"+note,true,saved);
@@ -127,6 +130,20 @@ public final class TrackerLibraryActivity extends Activity {
                 if(!Thread.currentThread().isInterrupted())publish(name,token,null,"недоступен",true,0);
             }
         }));}catch(RejectedExecutionException e){publish(name,token,null,"занят, повторите обновление",true,0);}
+    }
+    private void publishPartial(String name,int token,List<TrackerLibrary.Release> incoming,long saved){
+        runOnUiThread(()->{
+            if(!active||token!=generation||isDestroyed())return;
+            List<TrackerLibrary.Release> previous=new ArrayList<>();
+            for(TrackerLibrary.Release row:rows)if(name.equals(row.source))previous.add(row);
+            List<TrackerLibrary.Release> merged=CatalogRefresh.merge(previous,incoming,true,CatalogCache.MAX_ROWS,r->r.id);
+            rows.removeIf(r->name.equals(r.source));rows.addAll(merged);
+            // Do not renew the age of stale data or overwrite the last full disk snapshot.
+            fetchedAt.putIfAbsent(name,saved);
+            states.put(name,"частично: "+incoming.size()+" новых / "+merged.size()+" всего");
+            refreshing=states.values().stream().anyMatch(v->v.equals("загрузка")||v.startsWith("обновление"));
+            render();
+        });
     }
     private void publish(String name,int token,List<TrackerLibrary.Release> result,String message,boolean done,long saved){
         runOnUiThread(()->{

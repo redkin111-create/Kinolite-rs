@@ -19,45 +19,64 @@ final class TrackerBrowse {
     private static final Pattern TOPIC_ID=Pattern.compile("(?:^|[?&])t=(\\d{1,12})(?:&|$)");
     private static final Pattern FORUM_ID=Pattern.compile("(?:^|[?&])f=(\\d{1,8})(?:&|$)");
     private TrackerBrowse(){}
+    static final class Result {
+        final List<TrackerLibrary.Release> rows; final boolean partial;
+        Result(List<TrackerLibrary.Release> rows,boolean partial){this.rows=rows;this.partial=partial;}
+    }
+    private static void cancelled()throws InterruptedIOException{
+        if(Thread.currentThread().isInterrupted())throw new InterruptedIOException("cancelled");
+    }
+    private static URI localLink(String root,String raw,String path){
+        try{
+            URI u=URI.create(root).resolve(raw);
+            URI expected=URI.create(root);
+            if(!"https".equals(u.getScheme())||!expected.getHost().equals(u.getHost())||u.getRawUserInfo()!=null||u.getPort()!=-1||u.getRawFragment()!=null)return null;
+            return path.equals(u.getPath())?u:null;
+        }catch(IllegalArgumentException e){return null;}
+    }
     static String topic(TrackerLibrary.Release r){
         if(!r.id.matches("\\d{1,12}"))throw new IllegalArgumentException("id");
         if(RUTOR.equals(r.source))return RU+"/torrent/"+r.id;
         if(RT.equals(r.source))return TR+"/forum/viewtopic.php?t="+r.id;
         throw new IllegalArgumentException("source");
     }
-    static List<TrackerLibrary.Release> rutor(boolean series)throws Exception{
-        List<TrackerLibrary.Release> rows=new ArrayList<>();int ok=0;
-        // Category paths confirmed against the published category navigation.
+    static Result rutor(boolean series)throws Exception{
+        List<TrackerLibrary.Release> rows=new ArrayList<>();int ok=0,attempted=0;
         for(String path:series?new String[]{"/seriali","/browse/0/16/0/0"}:new String[]{"/kino","/nashe_kino"}){
-            if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
-            try{rows.addAll(parseRutor(fetch(RU+path),series));ok++;}catch(IOException e){if(Thread.currentThread().isInterrupted())throw e;}
+            cancelled();attempted++;
+            try{
+                List<TrackerLibrary.Release> page=parseRutor(fetch(RU+path),series);
+                // Empty listings remain uncertain until a verified empty-state contract exists.
+                if(!page.isEmpty()){rows.addAll(page);ok++;}
+            }catch(IOException e){cancelled();}
         }
-        if(ok==0)throw new IOException("source unavailable");
-        return rows;
+        if(ok==0)throw new IOException("source unavailable or empty");
+        return new Result(CatalogRefresh.merge(Collections.emptyList(),rows,false,CatalogCache.MAX_ROWS,r->r.id),ok<attempted);
     }
-    static List<TrackerLibrary.Release> rutracker(boolean series)throws Exception{
+    static Result rutracker(boolean series)throws Exception{
         Document index=fetch(TR+"/forum/index.php?map=0");
         LinkedHashSet<String> ids=forums(index,series);
         if(ids.isEmpty())throw new IOException("no public film/series categories");
         List<TrackerLibrary.Release> rows=new ArrayList<>();int attempted=0,ok=0;
+        Set<String> visited=new HashSet<>();
         for(String id:ids){
-            if(attempted++>=4)break;
-            if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
+            if(attempted>=4)break;
+            if(!visited.add(id))continue;
+            cancelled();attempted++;
             try{
                 Document doc=fetch(TR+"/forum/viewforum.php?f="+id);
                 List<TrackerLibrary.Release> found=parseRuTracker(doc,series);
-                // Some forums are section headings; visit a single matching child.
                 if(found.isEmpty()){
                     for(String child:forums(doc,series)){
-                        if(child.equals(id))continue;
-                        found=parseRuTracker(fetch(TR+"/forum/viewforum.php?f="+child),series);break;
+                        if(!visited.add(child))continue;
+                        cancelled();found=parseRuTracker(fetch(TR+"/forum/viewforum.php?f="+child),series);break;
                     }
                 }
-                rows.addAll(found);ok++;
-            }catch(IOException e){if(Thread.currentThread().isInterrupted())throw e;}
+                if(!found.isEmpty()){rows.addAll(found);ok++;}
+            }catch(IOException e){cancelled();}
         }
-        if(ok==0)throw new IOException("source unavailable");
-        return rows;
+        if(ok==0)throw new IOException("source unavailable or empty");
+        return new Result(CatalogRefresh.merge(Collections.emptyList(),rows,false,CatalogCache.MAX_ROWS,r->r.id),ok<attempted);
     }
     static LinkedHashSet<String> forums(Document doc,boolean series){
         LinkedHashSet<String> out=new LinkedHashSet<>();
@@ -67,7 +86,9 @@ final class TrackerBrowse {
             boolean show=title.contains("сериал");
             boolean movie=title.contains("кино")||title.contains("фильм");
             if(series?!show:!movie||show)continue;
-            Matcher m=FORUM_ID.matcher(a.attr("href"));if(m.find())out.add(m.group(1));
+            URI link=localLink(TR+"/forum/",a.attr("href"),"/forum/viewforum.php");
+            if(link==null||link.getRawQuery()==null)continue;
+            Matcher m=FORUM_ID.matcher("?"+link.getRawQuery());if(m.find())out.add(m.group(1));
         }
         return out;
     }
@@ -90,19 +111,21 @@ final class TrackerBrowse {
         for(Element row:d.select("table.vf-table.forum tr.hl-tr")){
             if(row.selectFirst(".seedmed, .f-dl")==null)continue;
             Element a=row.selectFirst("a.tt-text[href], a[href*=viewtopic.php]");if(a==null)continue;
-            Matcher m=TOPIC_ID.matcher(a.attr("href"));
+            URI link=localLink(TR+"/forum/",a.attr("href"),"/forum/viewtopic.php");
+            if(link==null||link.getRawQuery()==null)continue;
+            Matcher m=TOPIC_ID.matcher("?"+link.getRawQuery());
             if(m.find())add(out,RT,m.group(1),a.text(),number(row.selectFirst(".seedmed")),series);
         }
         return out;
     }
     private static void add(List<TrackerLibrary.Release> out,String src,String id,String title,int seeds,boolean series){
         title=title.trim();
-        if(title.isEmpty()||title.length()>512||out.size()>=150)return;
+        if(title.isEmpty()||title.length()>512||out.size()>=CatalogCache.MAX_ROWS||out.stream().anyMatch(r->r.id.equals(id)))return;
         out.add(new TrackerLibrary.Release(src,id,title,seeds,series));
     }
     private static int number(Element e){
         if(e==null)return -1;
-        try{return Integer.parseInt(e.text().replaceAll("[\\s\\u00a0]",""));}catch(NumberFormatException ex){return -1;}
+        try{return Math.max(-1,Integer.parseInt(e.text().replaceAll("[\\s\\u00a0]","")));}catch(NumberFormatException ex){return -1;}
     }
     private static Document fetch(String url)throws Exception{
         URI u=PlaylistInput.sourceUri(url);
