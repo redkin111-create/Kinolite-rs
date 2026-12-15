@@ -9,7 +9,7 @@ final class EpisodeNext {
         if(selected==null||selected.season<0||selected.episode<1)return -1;
         int next=-1, same=0;
         for(TorrentFileOrder.Entry e:files){
-            if(e.season!=selected.season)continue;
+            if(!EpisodeLayout.sameFamily(selected.hint,e.hint))continue;
             if(e.episode==selected.episode)same++;
             if(e.episode==selected.episode+1){if(next>=0)return -1;next=e.index;}
         }

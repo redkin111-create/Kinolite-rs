@@ -122,7 +122,7 @@ async fn serve(c:&Control,rx:&mut async_mpsc::Receiver<Command>,source:Source,se
         if components.is_empty()||components.iter().any(|s|s.is_empty()||s=="."||s==".."||s.contains('/')||s.contains('\\')||s.contains(':')||s.chars().any(char::is_control)){bail!("unsafe path")}
         let name=f.filename.to_string();
         let lower=name.to_ascii_lowercase();
-        if f.len>1&&name.len()<=1024&&[".mp4",".mkv",".webm",".ts"].iter().any(|ext|lower.ends_with(*ext)){
+        if !f.attrs().padding&&f.len>1&&name.len()<=1024&&[".mp4",".mkv",".webm",".ts"].iter().any(|ext|lower.ends_with(*ext)){
             if f.len<=MAX_FILE{files.push((i,f.len,name,offset));}else{large_video=true;}
         }
     }

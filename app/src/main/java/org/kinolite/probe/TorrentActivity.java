@@ -179,7 +179,7 @@ public final class TorrentActivity extends Activity {
             else if("choose".equals(state)&&!choosing){
                 choosing=true;JSONArray files=data.getJSONArray("files");
                 if(files.length()==0||files.length()>128){fail("Видеофайлы не найдены.");return;}
-                ArrayList<String> labels=new ArrayList<>();ArrayList<String> names=new ArrayList<>();ArrayList<Integer> indices=new ArrayList<>();
+                ArrayList<String> labels=new ArrayList<>();ArrayList<String> names=new ArrayList<>();ArrayList<Integer> indices=new ArrayList<>();ArrayList<Integer> seasons=new ArrayList<>();
                 ResumeHistory history=history();
                 ArrayList<TorrentFileOrder.Entry> entries=new ArrayList<>();
                 java.util.HashSet<Integer> seen=new java.util.HashSet<>();
@@ -195,7 +195,7 @@ public final class TorrentActivity extends Activity {
                     String name=entry.name;int index=entry.index;long size=entry.size;
                     long position=positionFor(history,TorrentResume.fileKey(index));
                     String episode=TorrentFileOrder.episodeLabel(name);
-                    labels.add((episode.isEmpty()?"":episode+"\n")+name+"  /  "+String.format(Locale.ROOT,"%.1f МиБ",size/1048576.0)+(position>0?"\nПродолжить с "+formatTime(position):""));names.add(name);indices.add(index);
+                    labels.add((episode.isEmpty()?"":episode+"\n")+name+"  /  "+String.format(Locale.ROOT,"%.1f МиБ",size/1048576.0)+(position>0?"\nПродолжить с "+formatTime(position):""));names.add(name);indices.add(index);seasons.add(entry.season);
                 }
                 if(indices.isEmpty()){fail("Подходящие видеофайлы отсутствуют.");return;}
                 if(requestedNext>=0){
@@ -209,11 +209,7 @@ public final class TorrentActivity extends Activity {
                     int at=indices.indexOf(requestedIndex);if(selectFile(requestedIndex,names.get(at)))ui.postDelayed(poll,300);return;
                 }
                 if(indices.size()==1){if(selectFile(indices.get(0),names.get(0)))ui.postDelayed(poll,300);return;}
-                choice=new AlertDialog.Builder(this).setTitle("Выберите видео")
-                    .setItems(labels.toArray(new String[0]),(d,w)->{
-                        choice=null;selectFile(indices.get(w),names.get(w));
-                    }).setNegativeButton("Отмена",(d,w)->fail("Просмотр отменён.")).create();
-                choice.setOnCancelListener(d->fail("Просмотр отменён."));choice.show();
+                showSeasonPicker(labels,names,indices,seasons);
             }else if("ready".equals(state)&&!playing){
                 long size=data.getLong("size");if(size<=0||size>MAX_SIZE){fail("Недопустимый размер видео.");return;}
                 nativeDetail=describeTorrent(data);startPlayer(size);if(playing)ui.postDelayed(poll,1000);return;
@@ -239,6 +235,37 @@ public final class TorrentActivity extends Activity {
             }
             ui.postDelayed(poll,playing?1000:300);
         }catch(Exception|LinkageError e){fail("Ошибка торрент-движка.");}
+    }
+    private void showSeasonPicker(ArrayList<String> labels,ArrayList<String> names,ArrayList<Integer> indices,ArrayList<Integer> seasons){
+        java.util.Map<Integer,java.util.List<Integer>> groups=EpisodeLayout.groups(seasons);
+        if(groups.size()<=1){
+            ArrayList<Integer> all=new ArrayList<>();for(int i=0;i<indices.size();i++)all.add(i);
+            showFilePicker("Выберите видео",labels,names,indices,all,null);return;
+        }
+        ArrayList<Integer> keys=new ArrayList<>(groups.keySet());
+        String[] titles=new String[keys.size()];
+        for(int i=0;i<keys.size();i++){int key=keys.get(i);titles[i]=(key<0?"Другие видео":"Сезон "+key)+" ("+groups.get(key).size()+")";}
+        int request=generation;
+        choice=new AlertDialog.Builder(this).setTitle("Выберите сезон")
+            .setItems(titles,(d,w)->{
+                choice=null;if(!active||request!=generation||session<=0)return;
+                showFilePicker(titles[w],labels,names,indices,groups.get(keys.get(w)),()->showSeasonPicker(labels,names,indices,seasons));
+            }).setNegativeButton("Отмена",(d,w)->fail("Просмотр отменён.")).create();
+        choice.setOnCancelListener(d->fail("Просмотр отменён."));choice.show();
+    }
+    private void showFilePicker(String heading,ArrayList<String> labels,ArrayList<String> names,ArrayList<Integer> indices,java.util.List<Integer> positions,Runnable back){
+        String[] visible=new String[positions.size()];
+        for(int i=0;i<positions.size();i++)visible[i]=labels.get(positions.get(i));
+        int request=generation;
+        choice=new AlertDialog.Builder(this).setTitle(heading)
+            .setItems(visible,(d,w)->{
+                choice=null;if(!active||request!=generation||session<=0)return;
+                int index=positions.get(w);selectFile(indices.get(index),names.get(index));
+            }).setNegativeButton(back==null?"Отмена":"К сезонам",(d,w)->{
+                choice=null;if(!active||request!=generation||session<=0)return;
+                if(back==null)fail("Просмотр отменён.");else back.run();
+            }).create();
+        choice.setOnCancelListener(d->fail("Просмотр отменён."));choice.show();
     }
     private static String describeTorrent(JSONObject state){
         long peers=state.optLong("peers",-1),seeders=state.optLong("seeders",-1),speed=state.optLong("bytes_per_second",-1);

@@ -1,32 +1,15 @@
 package org.kinolite.probe;
 
 import java.util.*;
-import java.util.regex.*;
 
 /** Best-effort filename hints only; preserves the native file index. */
 final class TorrentFileOrder {
-    private static final Pattern[] EPISODES={
-        Pattern.compile("(?i)(?<![a-z0-9])s([0-9]{1,2})e([0-9]{1,3})(?![a-z0-9])"),
-        Pattern.compile("(?i)(?<![a-z0-9])([0-9]{1,2})x([0-9]{1,3})(?![a-z0-9])"),
-        Pattern.compile("(?iu)(?<![\\p{L}\\p{N}])сезон\\s*([0-9]{1,2})[\\s/._-]+серия\\s*([0-9]{1,3})(?![\\p{L}\\p{N}])")
-    };
-    private static final Pattern RANGE=Pattern.compile("(?i)^\\s*[-–+]\\s*(?:e|s[0-9]{1,2}e)?[0-9]{1,3}(?![a-z0-9])");
     private TorrentFileOrder(){}
     static final class Entry {
-        final int index;final String name;final long size;final int season,episode;
-        Entry(int index,String name,long size){this.index=index;this.name=name;this.size=size;int[] e=episode(name);season=e[0];episode=e[1];}
+        final int index;final String name;final long size;final int season,episode;final EpisodeLayout.Hint hint;
+        Entry(int index,String name,long size){this.index=index;this.name=name;this.size=size;hint=EpisodeLayout.parse(name);season=hint.season;episode=hint.episode;}
     }
-    private static int[] episode(String name){
-        for(Pattern pattern:EPISODES){
-            Matcher m=pattern.matcher(name);
-            if(!m.find())continue;
-            int s=Integer.parseInt(m.group(1)),e=Integer.parseInt(m.group(2)),end=m.end();
-            if(e==0||RANGE.matcher(name.substring(end)).find()||m.find())break;
-            return new int[]{s,e};
-        }
-        return new int[]{-1,-1};
-    }
-    static String episodeLabel(String name){int[] e=episode(name);return e[1]<0?"":"Сезон "+e[0]+", серия "+e[1];}
+    static String episodeLabel(String name){EpisodeLayout.Hint e=EpisodeLayout.parse(name);return e.episode<0?"":"Сезон "+e.season+", серия "+e.episode;}
     static List<Entry> sorted(List<Entry> entries){
         List<Entry> result=new ArrayList<>(entries);
         result.sort((a,b)->{
