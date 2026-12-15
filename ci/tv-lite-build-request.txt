@@ -1,0 +1,2 @@
+KinoLite TV 0.9.0-tv — owner-requested continuation, ARMv7 and ARM64 verification build, 2026-12-15.
+No emulator; no release publication.
