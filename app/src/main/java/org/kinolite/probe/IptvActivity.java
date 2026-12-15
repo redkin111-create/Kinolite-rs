@@ -45,7 +45,7 @@ public final class IptvActivity extends Activity {
     private ListView channelList;
     private String id,group,query;
     private List<CatalogSnapshot.Item> all=new ArrayList<>(),channels=new ArrayList<>();
-    private boolean forceHls,zoom,drawerOpen,started,failed,favoritesOnly;
+    private boolean forceHls,zoom,drawerOpen,started,failed,favoritesOnly,federalOnly;
     private java.util.Map<String,String> channelKeys=java.util.Collections.emptyMap();
     private int quality=720,guideGeneration;
     private Future<?> guideTask;
@@ -60,8 +60,8 @@ public final class IptvActivity extends Activity {
         group=saved==null?getIntent().getStringExtra("channel_group"):saved.getString("channel_group");
         query=saved==null?getIntent().getStringExtra("channel_query"):saved.getString("channel_query");
         forceHls=saved!=null&&saved.getBoolean("force_hls");
-        zoom=saved!=null&&saved.getBoolean("zoom");
-        quality=saved==null?720:saved.getInt("quality",720);
+        zoom=saved==null?getPreferences(MODE_PRIVATE).getBoolean("zoom",false):saved.getBoolean("zoom");
+        quality=saved==null?getPreferences(MODE_PRIVATE).getInt("quality",720):saved.getInt("quality",720);
         if(quality!=480&&quality!=720&&quality!=1080&&quality!=0)quality=720;
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if(Build.VERSION.SDK_INT>=30)getWindow().setDecorFitsSystemWindows(false);
@@ -70,6 +70,7 @@ public final class IptvActivity extends Activity {
         CatalogSnapshot snapshot=CatalogSnapshot.parse(NativeCore.catalog(NativeCore.CHANNELS,"",""),NativeCore.CHANNELS);
         if("ok".equals(snapshot.status))all=new ArrayList<>(snapshot.items);
         favoritesOnly=saved==null?getIntent().getBooleanExtra("favoritesOnly",false):saved.getBoolean("favoritesOnly",false);
+        federalOnly=saved==null?getIntent().getBooleanExtra("federalOnly",false):saved.getBoolean("federalOnly",false);FederalTv.sort(all);
         channelKeys=ChannelPins.unique(all);
         java.util.List<CatalogSnapshot.Item> selection=new ArrayList<>(all);
         if(favoritesOnly){
@@ -77,6 +78,7 @@ public final class IptvActivity extends Activity {
             selection.removeIf(item->!pins.contains(item.id));
             if(ChannelNavigation.index(selection,id)<0){favoritesOnly=false;selection=new ArrayList<>(all);}
         }
+        if(federalOnly){selection.removeIf(item->FederalTv.rank(item.title)<0);if(ChannelNavigation.index(selection,id)<0){federalOnly=false;selection=new ArrayList<>(all);}}
         channels=ChannelNavigation.select(selection,group,query,id);
         root=new FrameLayout(this);root.setBackgroundColor(Color.BLACK);
         surface=new PlayerView(this);surface.setUseController(false);
@@ -131,7 +133,7 @@ public final class IptvActivity extends Activity {
         TextView drawerTitle=TvUi.label(this,"Телеканалы",20,Color.WHITE);drawer.addView(drawerTitle);
         LinearLayout drawerActions=new LinearLayout(this);
         Button done=button(drawerActions,"Назад",this::closeDrawer);
-        button(drawerActions,"Все каналы",()->{group=null;query="";favoritesOnly=false;channels=new ArrayList<>(all);updateChannel();refreshDrawer();});
+        button(drawerActions,"Все каналы",()->{group=null;query="";favoritesOnly=false;federalOnly=false;channels=new ArrayList<>(all);updateChannel();refreshDrawer();});
         drawer.addView(drawerActions,new LinearLayout.LayoutParams(-1,dp(42)));
         channelList=new ListView(this);channelList.setItemsCanFocus(false);channelList.setChoiceMode(ListView.CHOICE_MODE_SINGLE);
         channelList.setSelector(TvUi.shape(this,0xff26483f,TvUi.ACCENT));
@@ -196,7 +198,7 @@ public final class IptvActivity extends Activity {
     }
     private void displayStatus(String message,boolean error){
         failed=error;busy.setText(message);busy.setVisibility(View.VISIBLE);
-        if(error)showControls(true);
+        if(error){showControls(true);busy.setText(message+"\nНастройки → переподключиться или веб-эфир");}
     }
     private void open(){
         failed=false;String url=NativeCore.stream(id);
@@ -241,21 +243,25 @@ public final class IptvActivity extends Activity {
         d.show();
     }
     private void options(){
+        int at=ChannelNavigation.index(channels,id);CatalogSnapshot.Item current=at>=0?channels.get(at):null;
+        String website=current==null?null:OfficialLivePages.website(current.title);
         String[] items={"Качество: "+(quality==0?"авто":quality+"p"),"Масштаб: "+(zoom?"заполнение":"по размеру экрана"),
-            "Аудиодорожка","Субтитры","Переподключиться","Формат: "+(forceHls?"HLS":"авто")};
+            "Аудиодорожка","Субтитры","Переподключиться","Формат: "+(forceHls?"HLS":"авто"),"Веб-эфир канала"};
         AlertDialog d=new AlertDialog.Builder(this).setTitle("Настройки воспроизведения").setItems(items,(dialog,i)->{
             if(i==0)qualityMenu();
-            else if(i==1){zoom=!zoom;surface.setResizeMode(zoom?AspectRatioFrameLayout.RESIZE_MODE_ZOOM:AspectRatioFrameLayout.RESIZE_MODE_FIT);}
+            else if(i==1){zoom=!zoom;getPreferences(MODE_PRIVATE).edit().putBoolean("zoom",zoom).apply();surface.setResizeMode(zoom?AspectRatioFrameLayout.RESIZE_MODE_ZOOM:AspectRatioFrameLayout.RESIZE_MODE_FIT);}
             else if(i==2||i==3)trackMenu(i==2?C.TRACK_TYPE_AUDIO:C.TRACK_TYPE_TEXT);
             else if(i==4)open();
-            else {forceHls=!forceHls;open();}
+            else if(i==5){forceHls=!forceHls;open();}
+            else if(website!=null)OfficialLivePages.openPage(this,current.title,website);
+            else android.widget.Toast.makeText(this,"Нет проверенной веб-страницы этого канала",android.widget.Toast.LENGTH_SHORT).show();
         }).create();showDialog(d);
     }
     private void qualityMenu(){
         int[] values={480,720,1080,0};int selected=0;for(int i=0;i<values.length;i++)if(quality==values[i])selected=i;
         AlertDialog d=new AlertDialog.Builder(this).setTitle("Максимальное качество").setSingleChoiceItems(
             new String[]{"До 480p","До 720p (экономный режим)","До 1080p","Авто, без ограничения"},selected,(dialog,i)->{
-                quality=values[i];
+                quality=values[i];getPreferences(MODE_PRIVATE).edit().putInt("quality",quality).apply();
                 if(player!=null)player.setQuality(quality==0?Integer.MAX_VALUE:quality==480?854:quality==720?1280:1920,quality==0?Integer.MAX_VALUE:quality);
                 dialog.dismiss();
             }).setNegativeButton("Отмена",null).create();showDialog(d);
@@ -300,7 +306,7 @@ public final class IptvActivity extends Activity {
     }
     @Override protected void onSaveInstanceState(Bundle out){
         out.putString("channel_id",id);out.putString("channel_group",group);out.putString("channel_query",query);
-        out.putBoolean("favoritesOnly",favoritesOnly);out.putBoolean("force_hls",forceHls);out.putBoolean("zoom",zoom);out.putInt("quality",quality);super.onSaveInstanceState(out);
+        out.putBoolean("favoritesOnly",favoritesOnly);out.putBoolean("federalOnly",federalOnly);out.putBoolean("force_hls",forceHls);out.putBoolean("zoom",zoom);out.putInt("quality",quality);super.onSaveInstanceState(out);
     }
     private void release(){ui.removeCallbacks(hide);if(player!=null){SinglePlayer old=player;player=null;old.close();}}
     @Override protected void onPause(){

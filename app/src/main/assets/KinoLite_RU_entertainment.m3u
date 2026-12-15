@@ -36,3 +36,19 @@ https://streaming.astrakhan.ru/telplushd/playlist.m3u8
 https://online-video.rbc.ru/spb/rbctv_spb.m3u8
 #EXTINF:-1 tvg-id="Spas.ru@SD" group-title="Основные",Спас
 https://tvspas.mediacdn.ru/cdn/spas/playlist.m3u8
+#EXTINF:-1 tvg-id="SmileTV.ru@SD" group-title="Детские",Смайлик ТВ
+https://5d23269b3ec0c.streamlock.net/WEB_Smilik/ngrp:Smilik.stream-adaptive/playlist.m3u8
+#EXTINF:-1 tvg-id="Moymir.ru@SD" group-title="Развлекательные",Мой мир
+https://moymir.ru/hls/onair.m3u8
+#EXTINF:-1 tvg-id="VitrinaTV.ru@SD" group-title="Развлекательные",Витрина ТВ
+https://live-11cinema.cdnvideo.ru/11cinema/11cinema/playlist.m3u8
+#EXTINF:-1 tvg-id="Soyuz.ru@SD" group-title="Познавательные",Союз
+https://hls-tvsoyuz.cdnvideo.ru/tvsoyuz/soyuz/playlist.m3u8
+#EXTINF:-1 tvg-id="MuzSoyuz.ru@SD" group-title="Музыка",Муз Союз
+https://hls-tvsoyuz.cdnvideo.ru/tvsoyuz2/muzsoyuz.6fw0-58xp-acts-esy0/playlist.m3u8
+#EXTINF:-1 tvg-id="HopeChannelRussia.ru@SD" group-title="Познавательные",Надежда
+https://live-tvhope.cdnvideo.ru/tvhope-pull/tvhope_1/playlist.m3u8
+#EXTINF:-1 tvg-id="3ABNRussia.ru@SD" group-title="Познавательные",Три Ангела
+https://hls.tv.3angels.ru/stream.m3u8
+#EXTINF:-1 tvg-id="SolovyovLive.ru@SD" group-title="Новости",Соловьёв Live
+https://stream.smotrim.ru/hls2/solovievlive/playlist_6.m3u8

@@ -19,11 +19,12 @@ public final class HomeActivity extends Activity {
     private final ThreadPoolExecutor worker=new ThreadPoolExecutor(1,1,10,TimeUnit.SECONDS,new LinkedBlockingQueue<>());
     private Future<?> pending,guidePending;
     private int generation,guideGeneration;
-    private boolean started,importing,restoreChannelFocus,updatingSearch,favoritesOnly,federalOnly;
+    private boolean started,importing,restoreChannelFocus,updatingSearch,favoritesOnly,federalOnly=true;
     private String channelQuery="",returnChannel="",selectedGroup=null;
     private CatalogSnapshot snapshot=CatalogSnapshot.failure("loading");
     private Map<String,String> channelKeys=Collections.emptyMap();
     private final ArrayList<CatalogSnapshot.Item> visibleItems=new ArrayList<>();
+    private List<CatalogSnapshot.Item> directory=Collections.emptyList();
     private GridView list;
     private TextView status,guide,sectionTitle;
     private EditText search;
@@ -32,7 +33,7 @@ public final class HomeActivity extends Activity {
         super.onCreate(saved);worker.allowCoreThreadTimeOut(true);
         if(saved!=null){
             channelQuery=saved.getString("channel_query","");selectedGroup=saved.getString("selected_group");
-            favoritesOnly=saved.getBoolean("favoritesOnly",false);federalOnly=saved.getBoolean("federalOnly",false);
+            favoritesOnly=saved.getBoolean("favoritesOnly",false);federalOnly=saved.getBoolean("federalOnly",true);
             returnChannel=saved.getString("return_channel","");restoreChannelFocus=!returnChannel.isEmpty();
         }
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(18),dp(10),dp(18),dp(8));root.setBackgroundColor(TvUi.BG);
@@ -67,9 +68,15 @@ public final class HomeActivity extends Activity {
             if(importing||pos<0||pos>=visibleItems.size())return false;
             CatalogSnapshot.Item item=visibleItems.get(pos);String key=channelKeys.get(item.id);
             boolean pinned=key!=null&&ChannelPreferences.favorites(this).contains(key);
-            String[] actions=key==null?new String[]{"Программа передач"}:new String[]{"Программа передач",pinned?"Убрать из избранного":"В избранное"};
-            new AlertDialog.Builder(this).setTitle(item.title).setItems(actions,(d,n)->{
-                if(n==0){loadGuide(item.id);return;}
+            boolean web=OfficialLivePages.isWeb(item.id);
+            List<String> actions=new ArrayList<>();
+            if(!web)actions.add("Программа передач");
+            if(key!=null)actions.add(pinned?"Убрать из избранного":"В избранное");
+            if(web||OfficialLivePages.website(item.title)!=null)actions.add("Открыть веб-эфир");
+            new AlertDialog.Builder(this).setTitle(item.title).setItems(actions.toArray(new String[0]),(d,n)->{
+                String action=actions.get(n);
+                if(action.equals("Программа передач")){loadGuide(item.id);return;}
+                if(action.equals("Открыть веб-эфир")){OfficialLivePages.open(this,item);return;}
                 if(!ChannelPreferences.toggle(this,key)){Toast.makeText(this,"Избранное заполнено",Toast.LENGTH_SHORT).show();return;}
                 renderRows();int at=ChannelNavigation.index(visibleItems,item.id);if(at>=0)list.setSelection(at);
             }).setNegativeButton("Назад",null).show();return true;
@@ -84,8 +91,8 @@ public final class HomeActivity extends Activity {
             String restore=IptvSources.restore(getApplicationContext());
             CatalogSnapshot data="ok".equals(restore)||"not_configured".equals(restore)?CatalogSnapshot.parse(NativeCore.catalog(NativeCore.CHANNELS,"",""),NativeCore.CHANNELS):CatalogSnapshot.failure(restore);
             runOnUiThread(()->{
-                if(!started||isDestroyed()||token!=generation)return;snapshot=data;channelKeys=ChannelPins.unique(data.items);
-                if(selectedGroup!=null&&data.items.stream().noneMatch(i->selectedGroup.equals(i.group)))selectedGroup=null;
+                if(!started||isDestroyed()||token!=generation)return;snapshot=data;directory=OfficialLivePages.merge(data.items);channelKeys=ChannelPins.unique(directory);
+                if(selectedGroup!=null&&directory.stream().noneMatch(i->selectedGroup.equals(i.group)))selectedGroup=null;
                 renderRows();
                 if(restoreChannelFocus){restoreChannelFocus=false;int at=ChannelNavigation.index(visibleItems,returnChannel);
                     if(at<0&&ChannelNavigation.index(snapshot.items,returnChannel)>=0){selectedGroup=null;favoritesOnly=false;federalOnly=false;channelQuery="";updatingSearch=true;search.setText("");updatingSearch=false;renderRows();at=ChannelNavigation.index(visibleItems,returnChannel);}
@@ -97,13 +104,14 @@ public final class HomeActivity extends Activity {
     private void renderRows(){
         if(list==null)return;int position=list.getSelectedItemPosition();String selected=position>=0&&position<visibleItems.size()?visibleItems.get(position).id:null;
         Set<String> pinned=ChannelPins.ids(channelKeys,ChannelPreferences.favorites(this));visibleItems.clear();
-        for(CatalogSnapshot.Item item:snapshot.items){
-            if(!ChannelNavigation.matches(item,selectedGroup,channelQuery)||(favoritesOnly&&!pinned.contains(item.id)))continue;
+        for(CatalogSnapshot.Item item:directory){
+            if((selectedGroup!=null&&!selectedGroup.equals(item.group))||!FederalTv.matches(item.title,channelQuery)||(favoritesOnly&&!pinned.contains(item.id))||(federalOnly&&FederalTv.rank(item.title)<0))continue;
             visibleItems.add(item);
         }
         allButton.setSelected(!favoritesOnly&&!federalOnly&&selectedGroup==null);favoritesButton.setSelected(favoritesOnly);federalButton.setSelected(federalOnly);groupButton.setSelected(selectedGroup!=null);groupButton.setText(selectedGroup==null?"Категории":selectedGroup.isEmpty()?"Без группы":selectedGroup);
         sectionTitle.setText(favoritesOnly?"Избранное":federalOnly?"Федеральные каналы":selectedGroup==null?"Телеканалы":selectedGroup);
-        status.setText("ok".equals(snapshot.status)?visibleItems.size()+" из "+snapshot.items.size()+" каналов":message(snapshot));
+        int nativeCount=0;for(CatalogSnapshot.Item i:visibleItems)if(!OfficialLivePages.isWeb(i.id))nativeCount++;
+        status.setText("ok".equals(snapshot.status)?nativeCount+" IPTV · "+(visibleItems.size()-nativeCount)+" веб":message(snapshot)+" · "+(visibleItems.size()-nativeCount)+" веб");
         list.setAdapter(TvUi.channelGrid(this,new ArrayList<>(visibleItems),pinned));
         if(selected!=null){int at=ChannelNavigation.index(visibleItems,selected);if(at>=0)list.setSelection(at);}
         String last=ChannelPins.resolve(channelKeys,ChannelPreferences.last(this));int at=ChannelNavigation.index(snapshot.items,last);lastChannelButton.setVisibility(at>=0?View.VISIBLE:View.GONE);
@@ -111,11 +119,12 @@ public final class HomeActivity extends Activity {
     }
     private void play(CatalogSnapshot.Item item){
         if(importing)return;
+        if(OfficialLivePages.isWeb(item.id)){OfficialLivePages.open(this,item);return;}
         Intent intent=new Intent(this,IptvActivity.class).putExtra("channel_id",item.id).putExtra("channel_group",selectedGroup).putExtra("channel_query",channelQuery).putExtra("favoritesOnly",favoritesOnly).putExtra("federalOnly",federalOnly);
         returnChannel=item.id;restoreChannelFocus=true;startActivityForResult(intent,PLAY_CHANNEL);
     }
     private void chooseGroup(){
-        if(importing)return;LinkedHashSet<String> keys=new LinkedHashSet<>();for(CatalogSnapshot.Item i:snapshot.items)keys.add(i.group);
+        if(importing)return;LinkedHashSet<String> keys=new LinkedHashSet<>();for(CatalogSnapshot.Item i:directory)keys.add(i.group);
         ArrayList<String> groups=new ArrayList<>(keys);String[] labels=new String[groups.size()+1];labels[0]="Веб-эфиры и сайты";
         for(int i=0;i<groups.size();i++)labels[i+1]=groups.get(i).isEmpty()?"Без группы":groups.get(i);
         new AlertDialog.Builder(this).setTitle("Категории").setItems(labels,(d,i)->{if(i==0)OfficialLivePages.show(this);else filter(false,false,groups.get(i-1));}).setNegativeButton("Назад",null).show();
