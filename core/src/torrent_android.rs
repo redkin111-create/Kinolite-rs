@@ -104,7 +104,7 @@ async fn serve(c:&Control,rx:&mut async_mpsc::Receiver<Command>,source:Source,se
         },
     };
     let response=bounded(c,session.add_torrent(input,Some(AddTorrentOptions{
-        list_only:true,initial_peers:fixture_peer.map(|p|vec![p]),..Default::default()
+        list_only:true,output_folder:Some(dir.to_str().context("cache path")?.to_owned()),initial_peers:fixture_peer.map(|p|vec![p]),..Default::default()
     }))).await??;
     let AddTorrentResponse::ListOnly(list)=response else{bail!("metadata")};
     if list.torrent_bytes.is_empty()||list.torrent_bytes.len()>MAX_META{bail!("metadata limit")}
@@ -153,7 +153,7 @@ async fn serve(c:&Control,rx:&mut async_mpsc::Receiver<Command>,source:Source,se
     let storage_factory=if compact{Some(CompactFactory{path:dir.join("selected-cache.bin"),selected,expected:envelope}.boxed())}else{None};
     c.status(json!({"state":"connecting"}));
     let response=bounded(c,session.add_torrent(AddTorrent::from_bytes(meta),Some(AddTorrentOptions{
-        only_files:Some(vec![selected]),peer_limit:Some(12),initial_peers,storage_factory,..Default::default()
+        only_files:Some(vec![selected]),output_folder:Some(dir.to_str().context("cache path")?.to_owned()),peer_limit:Some(12),initial_peers,storage_factory,..Default::default()
     }))).await??;
     let handle=response.into_handle().context("missing handle")?;
     bounded(c,handle.wait_until_initialized()).await??;
@@ -356,7 +356,8 @@ fn host_probe_source(source:Source,peer:SocketAddr,expected:Vec<u8>,file_id:usiz
         }
     }
     let outcome=(||->Result<()>{
-        wait(&c,"choose")?;
+        let selection=wait(&c,"choose")?;
+        let compact=selection["compact"].as_bool().unwrap_or(false);
         c.tx.try_send(Command::Select(file_id)).map_err(|_|anyhow::anyhow!("select"))?;
         let ready=wait(&c,"ready")?;
         let size=ready["size"].as_u64().context("size")?;
@@ -368,6 +369,15 @@ fn host_probe_source(source:Source,peer:SocketAddr,expected:Vec<u8>,file_id:usiz
         let offset=size/2;
         let second=read_chunk(id,offset,CHUNK).context("seek read")?;
         if second.is_empty()||second.as_slice()!=&expected[offset as usize..offset as usize+second.len()]{bail!("seek mismatch")}
+        if compact{
+            let dirs=std::fs::read_dir(root.path())?.collect::<std::io::Result<Vec<_>>>()?;
+            if dirs.len()!=1||!dirs[0].file_type()?.is_dir(){bail!("unexpected compact cache directory")}
+            let entries=std::fs::read_dir(dirs[0].path())?.collect::<std::io::Result<Vec<_>>>()?;
+            if entries.len()!=1||entries[0].file_name()!="selected-cache.bin"||!entries[0].file_type()?.is_file(){bail!("unselected files materialized")}
+            let length=entries[0].metadata()?.len();
+            if length==0||length>size.saturating_add(2*MAX_PIECE){bail!("compact cache bound")}
+            println!("COMPACT_CACHE_BOUND_PASS cache_bytes={} selected_bytes={}",length,size);
+        }
         // Exercise cancellation while the selected source remains active.
         c.cancel.store(true,Ordering::Release);
         if read_chunk(id,0,1).is_some(){bail!("read after stop")}

@@ -36,3 +36,6 @@ Torrent catalogue first provider: Internet Archive, explicitly open-license meta
 
 ## 0.8.0-dev candidate
 Automatic metadata catalog from Rutor and RuTracker, optional TMDB poster enrichment with user token, local favorites, playable open-license Archive film entries, 130 native IPTV candidates and 18 external web links. See docs/tracker-library-0.8.md and docs/design-0.8.md. Direct tracker playback, login, magnet and rolling cache are not complete. Physical playback and sources are unverified.
+
+### Текущая ветка разработки
+Экспериментальный magnet (v1, явный HTTPS/UDP tracker, локальная patched librqbit 9.1.0, ABI 8) и компактное хранилище выбранного видео из большой многофайловой раздачи написаны. Общая раздача до 32 ГиБ, отдельный файл до 2 ГиБ; временный кэш выбранного файла + его граничные pieces, не скользящая эвикция. Сценарии loopback magnet, отклонения 32 МиБ metadata и сезона >3 ГиБ добавлены в будущий ручной CI. Код после 0.8.0-dev не компилировался на Android; физическое воспроизведение не подтверждено. Актуальный статус — в PLAN.md.

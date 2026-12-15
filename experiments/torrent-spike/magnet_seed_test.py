@@ -49,6 +49,7 @@ class MagnetSeed(socketserver.BaseRequestHandler):
             conn.sendall(PROTOCOL + reserved + info_hash + PEER_ID)
             announced = 32 * 1024 * 1024 if self.server.oversize else len(info)
             conn.sendall(frame(b'\x14\x00' + bencode({b'm': {b'ut_metadata': 1}, b'metadata_size': announced})))
+            self.server.handshake_seen.set()
             bitfield = bytearray((count + 7) // 8)
             for i in range(count):
                 bitfield[i // 8] |= 128 >> (i % 8)
@@ -89,6 +90,7 @@ def run_case(binary, video, payload, info, oversize):
         server.info_hash = hashlib.sha1(info).digest()
         server.oversize = oversize
         server.oversize_requested = threading.Event()
+        server.handshake_seen = threading.Event()
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
@@ -100,6 +102,8 @@ def run_case(binary, video, payload, info, oversize):
             markers = ['MAGNET_REJECTION_CLEANUP_PASS'] if oversize else ['FIXTURE_BYTES_PASS', 'ACTOR_STOP_CLEANUP_PASS']
             if any(marker not in result.stdout for marker in markers):
                 raise RuntimeError('missing acceptance marker')
+            if not server.handshake_seen.is_set():
+                raise RuntimeError('metadata handshake was never exercised')
             if oversize and server.oversize_requested.is_set():
                 raise RuntimeError('oversized metadata was requested')
         finally:

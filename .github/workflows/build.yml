@@ -105,3 +105,8 @@ jobs:
         run: python3 -m unittest discover -s experiments/torrent-spike -p test_magnet_fixture.py
       - name: Verify magnet metadata, playback and oversized rejection
         run: python3 experiments/torrent-spike/magnet_seed_test.py core/target/debug/torrent-actor-probe
+
+      - name: Large-season fixture protocol tests
+        run: python3 -m unittest discover -s experiments/torrent-spike -p test_large_season_fixture.py
+      - name: Verify selected-file storage for large season
+        run: python3 experiments/torrent-spike/large_season_seed_test.py core/target/debug/torrent-actor-probe

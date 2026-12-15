@@ -27,6 +27,7 @@ class MagnetFixtureTest(unittest.TestCase):
             server.info_hash = hashlib.sha1(info).digest()
             server.oversize = oversize
             server.oversize_requested = threading.Event()
+            server.handshake_seen = threading.Event()
             worker = threading.Thread(target=server.serve_forever, daemon=True)
             worker.start()
             try:
@@ -37,6 +38,7 @@ class MagnetFixtureTest(unittest.TestCase):
                     def message():
                         return exact(sock, struct.unpack('!I', exact(sock, 4))[0])
                     handshake = message()
+                    self.assertTrue(server.handshake_seen.wait(2))
                     self.assertIn(b'13:metadata_sizei' + str(32*1024*1024 if oversize else len(info)).encode() + b'e', handshake)
                     message(); message()
                     sock.sendall(frame(b'\x14\x00' + bencode({b'm': {b'ut_metadata': 7}})))
