@@ -101,3 +101,7 @@ jobs:
         run: cargo +stable build --manifest-path core/Cargo.toml --features torrent-host-test --bin torrent-actor-probe
       - name: Verify the production session actor read, seek and cleanup
         run: python3 experiments/torrent-spike/local_seed_test.py core/target/debug/torrent-actor-probe
+      - name: Magnet fixture protocol tests
+        run: python3 -m unittest discover -s experiments/torrent-spike -p test_magnet_fixture.py
+      - name: Verify magnet metadata, playback and oversized rejection
+        run: python3 experiments/torrent-spike/magnet_seed_test.py core/target/debug/torrent-actor-probe

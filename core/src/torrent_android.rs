@@ -296,8 +296,40 @@ fn read_chunk(id:i64,at:u64,len:usize)->Option<Vec<u8>>{
 
 #[cfg(feature="torrent-host-test")]
 pub fn host_probe(meta:Vec<u8>,peer:SocketAddr,expected:Vec<u8>,file_id:usize)->Result<()>{
+    host_probe_source(Source::Descriptor(meta),peer,expected,file_id)
+}
+#[cfg(feature="torrent-host-test")]
+fn fixture_magnet(hash:&str)->String{
+    // Trackers are disabled in fixture sessions; the only supplied peer is loopback.
+    format!("magnet:?xt=urn:btih:{hash}&tr=udp%3A%2F%2F127.0.0.1%3A1")
+}
+#[cfg(feature="torrent-host-test")]
+pub fn host_probe_magnet(hash:&str,peer:SocketAddr,expected:Vec<u8>,file_id:usize)->Result<()>{
+    host_probe_source(Source::Magnet(fixture_magnet(hash)),peer,expected,file_id)
+}
+#[cfg(feature="torrent-host-test")]
+pub fn host_probe_reject_magnet(hash:&str,peer:SocketAddr)->Result<()>{
     let root=tempfile::tempdir()?;
-    let id=start(Source::Descriptor(meta),root.path().to_path_buf(),Some(peer))? as i64;
+    let id=start(Source::Magnet(fixture_magnet(hash)),root.path().to_path_buf(),Some(peer))? as i64;
+    let c=get(id).context("session")?;
+    let until=std::time::Instant::now()+Duration::from_secs(30);
+    let rejected=loop{
+        let state=c.status.lock().map_err(|_|anyhow::anyhow!("status lock"))?.clone();
+        if state["state"]=="error"{break true}
+        if state["state"]=="choose"||state["state"]=="ready"||state["state"]=="stopped"||std::time::Instant::now()>=until{break false}
+        std::thread::sleep(Duration::from_millis(30));
+    };
+    c.cancel.store(true,Ordering::Release);
+    let deadline=std::time::Instant::now()+Duration::from_secs(15);
+    while !c.finished.load(Ordering::Acquire)&&std::time::Instant::now()<deadline{std::thread::sleep(Duration::from_millis(50));}
+    if !rejected||!c.finished.load(Ordering::Acquire)||std::fs::read_dir(root.path())?.next().is_some(){bail!("magnet rejection or cleanup failed")}
+    println!("MAGNET_REJECTION_CLEANUP_PASS");
+    Ok(())
+}
+#[cfg(feature="torrent-host-test")]
+fn host_probe_source(source:Source,peer:SocketAddr,expected:Vec<u8>,file_id:usize)->Result<()>{
+    let root=tempfile::tempdir()?;
+    let id=start(source,root.path().to_path_buf(),Some(peer))? as i64;
     let c=get(id).context("session")?;
     fn wait(c:&Control,wanted:&str)->Result<Value>{
         let until=std::time::Instant::now()+Duration::from_secs(30);
