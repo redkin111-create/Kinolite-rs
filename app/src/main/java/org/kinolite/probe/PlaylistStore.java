@@ -21,7 +21,7 @@ import javax.crypto.spec.GCMParameterSpec;
 
 /** AES-GCM protected source in internal storage. No plaintext URL on disk. */
 final class PlaylistStore {
-    private static final String ALIAS="kinolite.iptv.source.v1";
+    private final String alias;
     private static final int MAGIC=0x4b495031;
     private static final int MAX_ENVELOPE=PlaylistInput.MAX_BYTES+32768;
     private final AtomicFile file;
@@ -30,15 +30,19 @@ final class PlaylistStore {
         Source(String remote,byte[] bytes) { this.remote=remote; this.bytes=bytes; }
     }
     PlaylistStore(Context context) {
-        file=new AtomicFile(new File(context.getNoBackupFilesDir(),"iptv-source.v1"));
+        this(context,"iptv-source.v1","kinolite.iptv.source.v1");
     }
+    private PlaylistStore(Context context,String filename,String alias){
+        this.alias=alias;file=new AtomicFile(new File(context.getNoBackupFilesDir(),filename));
+    }
+    static PlaylistStore guide(Context context){return new PlaylistStore(context,"xmltv-source.v1","kinolite.xmltv.source.v1");}
     private SecretKey key(boolean create) throws GeneralSecurityException,IOException {
         KeyStore keys=KeyStore.getInstance("AndroidKeyStore"); keys.load(null);
-        java.security.Key existing=keys.getKey(ALIAS,null);
+        java.security.Key existing=keys.getKey(alias,null);
         if(existing instanceof SecretKey) return (SecretKey)existing;
         if(!create) throw new GeneralSecurityException("missing_key");
         KeyGenerator gen=KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES,"AndroidKeyStore");
-        gen.init(new KeyGenParameterSpec.Builder(ALIAS,KeyProperties.PURPOSE_ENCRYPT|KeyProperties.PURPOSE_DECRYPT)
+        gen.init(new KeyGenParameterSpec.Builder(alias,KeyProperties.PURPOSE_ENCRYPT|KeyProperties.PURPOSE_DECRYPT)
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
             .setRandomizedEncryptionRequired(true).setKeySize(256).build());
@@ -87,7 +91,7 @@ final class PlaylistStore {
     void clear() throws IOException,GeneralSecurityException {
         // Delete the key first so any residual encrypted file cannot be decrypted.
         KeyStore keys=KeyStore.getInstance("AndroidKeyStore"); keys.load(null);
-        if(keys.containsAlias(ALIAS)) keys.deleteEntry(ALIAS);
+        if(keys.containsAlias(alias)) keys.deleteEntry(alias);
         file.delete();
     }
 }

@@ -56,7 +56,7 @@ jobs:
       - name: Host Java policy checks
         run: |
           mkdir -p /tmp/kinolite-checks
-          javac --release 17 -d /tmp/kinolite-checks app/src/main/java/org/kinolite/probe/{PlaybackOrder,ResumeHistory,PlaylistInput,XmltvWindow,TorrentReadWindow,ChannelNavigation,TrackerLibrary,CatalogCache,CatalogRefresh,TorrentResume,TorrentFileOrder,ArchiveRecent,ReleaseFacts}.java tools/{PlaybackOrderTest,ResumeHistoryTest,PlaylistInputTest,XmltvWindowTest,TorrentReadWindowTest,ChannelNavigationTest,TrackerLibraryTest,CatalogCacheTest,CatalogRefreshTest,TorrentResumeTest,TorrentFileOrderTest,ArchiveRecentTest,ReleaseFactsTest}.java
+          javac --release 17 -d /tmp/kinolite-checks app/src/main/java/org/kinolite/probe/{PlaybackOrder,ResumeHistory,PlaylistInput,XmltvWindow,TorrentReadWindow,ChannelNavigation,TrackerLibrary,CatalogCache,CatalogRefresh,TorrentResume,TorrentFileOrder,ArchiveRecent,ReleaseFacts,GuideInput}.java tools/{PlaybackOrderTest,ResumeHistoryTest,PlaylistInputTest,XmltvWindowTest,TorrentReadWindowTest,ChannelNavigationTest,TrackerLibraryTest,CatalogCacheTest,CatalogRefreshTest,TorrentResumeTest,TorrentFileOrderTest,ArchiveRecentTest,ReleaseFactsTest,GuideInputTest}.java
           java -cp /tmp/kinolite-checks org.kinolite.probe.PlaybackOrderTest
           java -cp /tmp/kinolite-checks org.kinolite.probe.ResumeHistoryTest
           java -cp /tmp/kinolite-checks org.kinolite.probe.PlaylistInputTest
@@ -70,6 +70,7 @@ jobs:
           java -cp /tmp/kinolite-checks org.kinolite.probe.TorrentFileOrderTest
           java -cp /tmp/kinolite-checks org.kinolite.probe.ArchiveRecentTest
           java -cp /tmp/kinolite-checks org.kinolite.probe.ReleaseFactsTest
+          java -cp /tmp/kinolite-checks org.kinolite.probe.GuideInputTest
   torrent-spike:
     runs-on: ubuntu-latest
     timeout-minutes: 20

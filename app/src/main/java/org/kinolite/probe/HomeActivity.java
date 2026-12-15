@@ -269,17 +269,30 @@ public final class HomeActivity extends Activity {
     private void sourceMenu() {
         if(importing) return;
         new android.app.AlertDialog.Builder(this).setTitle("Источник IPTV")
-            .setItems(new String[]{"Импорт файла M3U","Добавить HTTPS-ссылку","Обновить по ссылке","Вернуть встроенный список","Выбрать XMLTV-файл","Удалить XMLTV"},
+            .setItems(new String[]{"Импорт файла M3U","Добавить HTTPS-ссылку","Обновить по ссылке","Вернуть встроенный список","Выбрать XMLTV-файл","Удалить XMLTV","Добавить HTTPS XMLTV","Обновить XMLTV"},
                 (dialog,which)->{
                     if(which==0) pickM3u();
                     else if(which==1) pickUrl();
                     else if(which==2) runSource(()->IptvSources.refresh(getApplicationContext()));
                     else if(which==4) pickXmltv();
                     else if(which==5) runSource(()->XmltvSource.clear(getApplicationContext()));
+                    else if(which==6) pickGuideUrl();
+                    else if(which==7) runSource(()->XmltvSource.refreshRemote(getApplicationContext()));
                     else new android.app.AlertDialog.Builder(this).setTitle("Заменить свой плейлист встроенным?")
                         .setNegativeButton("Отмена",null).setPositiveButton("Восстановить",
                             (d,w)->runSource(()->IptvSources.clear(getApplicationContext()))).show();
                 }).show();
+    }
+    private void pickGuideUrl(){
+        EditText url=new EditText(this);url.setSingleLine(true);
+        url.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        url.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(4096)});url.setHint("https://…");
+        new android.app.AlertDialog.Builder(this).setTitle("HTTPS-источник телепрограммы")
+            .setMessage("XMLTV или XMLTV.GZ до 16 МиБ. Используйте разрешённый источник. Адрес хранится зашифрованным. Обновление при открытии телепрограммы, не в фоне.")
+            .setView(url).setNegativeButton("Отмена",null).setPositiveButton("Загрузить",(d,w)->{
+                String value=url.getText().toString().trim();url.setText("");
+                runSource(()->XmltvSource.selectUrl(getApplicationContext(),value));
+            }).show();
     }
     private void pickUrl() {
         EditText url=new EditText(this); url.setSingleLine(true);
@@ -345,6 +358,8 @@ public final class HomeActivity extends Activity {
             case "storage_error": return "Ошибка защищённого хранения. Проверьте источник.";
             case "invalid_url": return "Нужна корректная HTTPS-ссылка.";
             case "network": return "Не удалось загрузить список. Редиректы не поддерживаются.";
+            case "guide_error": return "Не удалось загрузить XMLTV: проверьте HTTPS, формат XML/GZIP и размер до 16 МиБ.";
+            case "no_remote_guide": return "Выберите HTTPS-источник XMLTV перед обновлением.";
             case "no_remote_source": return "Встроенный или локальный список. Для обновления можно импортировать новый файл.";
             case "cancelled": return "Операция отменена.";
             case "native_error": return "Ядро Rust недоступно.";
