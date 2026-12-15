@@ -26,8 +26,9 @@ final class PlaylistStore {
     private static final int MAX_ENVELOPE=PlaylistInput.MAX_BYTES+32768;
     private final AtomicFile file;
     static final class Source {
-        final String remote; final byte[] bytes;
-        Source(String remote,byte[] bytes) { this.remote=remote; this.bytes=bytes; }
+        final String remote,label; final byte[] bytes;
+        Source(String remote,byte[] bytes) { this(remote,bytes,""); }
+        Source(String remote,byte[] bytes,String label){this.remote=remote;this.bytes=bytes;this.label=label;}
     }
     PlaylistStore(Context context) {
         this(context,"iptv-source.v1","kinolite.iptv.source.v1");
@@ -70,8 +71,9 @@ final class PlaylistStore {
         int size=in.readInt();
         if(size<=0||size>PlaylistInput.MAX_BYTES) throw new IOException("size");
         byte[] bytes=new byte[size]; in.readFully(bytes);
+        String label="";if(alias.startsWith("kinolite.torrent.")&&in.available()>0){label=in.readUTF();if(label.length()>256)throw new IOException("label");}
         if(in.read()!=-1) throw new IOException("trailing_data");
-        return new Source(remote,bytes);
+        return new Source(remote,bytes,label);
     }
     void save(Source source) throws IOException,GeneralSecurityException {
         if(source.bytes.length<=0 || source.bytes.length>PlaylistInput.MAX_BYTES) throw new IOException("size");
@@ -79,6 +81,7 @@ final class PlaylistStore {
         ByteArrayOutputStream raw=new ByteArrayOutputStream(source.bytes.length+256);
         try(DataOutputStream out=new DataOutputStream(raw)) {
             out.writeUTF(source.remote); out.writeInt(source.bytes.length); out.write(source.bytes);
+            if(alias.startsWith("kinolite.torrent."))out.writeUTF(SavedTorrentKey.label(source.label));
         }
         Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(Cipher.ENCRYPT_MODE,key(true));

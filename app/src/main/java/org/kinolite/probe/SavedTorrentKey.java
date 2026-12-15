@@ -9,6 +9,13 @@ final class SavedTorrentKey {
         if(work==null||work.isEmpty()||work.length()>1024||work.chars().anyMatch(Character::isISOControl))return null;
         return TorrentResume.identity(work.getBytes(StandardCharsets.UTF_8));
     }
+    static String label(String raw){
+        if(raw==null)return "Мой источник";
+        String s=raw.replaceAll("[\\p{Cntrl}\\p{Cf}]"," ").trim().replaceAll(" +"," ");
+        if(s.length()>256)s=s.substring(0,256);
+        if(!s.isEmpty()&&Character.isHighSurrogate(s.charAt(s.length()-1)))s=s.substring(0,s.length()-1);
+        return s.isEmpty()?"Мой источник":s;
+    }
     static boolean valid(String slot){return slot!=null&&slot.matches("[0-9a-f]{64}");}
     static Set<String> slots(String[] names){
         Set<String> result=new HashSet<>();if(names==null)return result;

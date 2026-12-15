@@ -27,7 +27,7 @@ public final class StartActivity extends Activity {
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(20),dp(12),dp(20),dp(14));
         LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);
         TextView brand=TvUi.label(this,"KinoLite RS",20,TvUi.ACCENT);brand.setTypeface(Typeface.DEFAULT,Typeface.BOLD);header.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
-        Button files=TvUi.button(this,"Свой .torrent");files.setOnClickListener(v->startActivity(new Intent(this,TorrentActivity.class)));header.addView(files,new LinearLayout.LayoutParams(dp(124),dp(40)));
+        Button files=TvUi.button(this,"Мои файлы");files.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Мои файлы").setItems(new String[]{"Открыть файл или ссылку","Сохранённые источники"},(d,i)->startActivity(new Intent(this,i==0?TorrentActivity.class:SavedSourcesActivity.class))).setNegativeButton("Назад",null).show());header.addView(files,new LinearLayout.LayoutParams(dp(124),dp(40)));
         Button favorites=TvUi.button(this,"Избранное");favorites.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Избранное")
             .setItems(new String[]{"Фильмы","Сериалы"},(d,i)->library(i==1,true)).setNegativeButton("Назад",null).show());header.addView(favorites,new LinearLayout.LayoutParams(dp(110),dp(40)));
         root.addView(header);

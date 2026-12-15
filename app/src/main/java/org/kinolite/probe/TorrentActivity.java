@@ -47,7 +47,7 @@ public final class TorrentActivity extends Activity {
     private Runnable pendingSwitch,deferredInput;
     private AlertDialog nextDialog;
     private String nativeDetail="";
-    private String descriptorId,historyId,fileKey,activeArchiveId,linkedSlot;
+    private String descriptorId,historyId,fileKey,activeArchiveId,linkedSlot,linkedLabel;
     private int selectedFile=-1;
     private long lastSaved=-1;
     private static final long SAVE_INTERVAL_MS=30000L;
@@ -55,6 +55,7 @@ public final class TorrentActivity extends Activity {
     private VodOptions options;private TextView playbackStatus;
     private PlayerView surface;
     private LinearLayout panel,top;
+    private android.widget.ScrollView panelScroll;
     private TextView status,title;
     private Button pick,catalog,magnetButton,cancelLoad,linkedButton;
     private AlertDialog choice;
@@ -74,7 +75,7 @@ public final class TorrentActivity extends Activity {
         status=TvUi.label(this,"Выберите .torrent с видео, которое вы вправе распространять.\nДо 2 ГиБ на видео; большие сезоны — выбор отдельного файла. BitTorrent может отдавать фрагменты другим участникам.",15,Color.WHITE);
         status.setGravity(Gravity.CENTER);status.setPadding(0,dp(10),0,dp(10));panel.addView(status,new LinearLayout.LayoutParams(-1,-2));
         pick=TvUi.button(this,"Открыть .torrent");pick.setOnClickListener(v->chooseDescriptor());panel.addView(pick,new LinearLayout.LayoutParams(dp(220),dp(48)));
-        linkedSlot=getIntent().getStringExtra("saved_torrent_key");
+        linkedSlot=getIntent().getStringExtra("saved_torrent_key");linkedLabel=SavedTorrentKey.label(getIntent().getStringExtra("saved_torrent_label"));
         if(!SavedTorrentKey.valid(linkedSlot))linkedSlot=null;
         if(linkedSlot!=null){
             linkedButton=TvUi.button(this,"Мой источник");linkedButton.setOnClickListener(v->linkedMenu());
@@ -89,7 +90,8 @@ public final class TorrentActivity extends Activity {
         android.widget.CheckBox advance=new android.widget.CheckBox(this);advance.setText("Автопереход к следующей серии");advance.setTextColor(Color.WHITE);advance.setChecked(autoNext);
         advance.setOnCheckedChangeListener((b,on)->{autoNext=on;getPreferences(MODE_PRIVATE).edit().putBoolean("autoNext",on).apply();});panel.addView(advance);
         Button back=TvUi.button(this,"Назад");back.setOnClickListener(v->finish());panel.addView(back,new LinearLayout.LayoutParams(dp(220),dp(44)));
-        root.addView(panel,new FrameLayout.LayoutParams(-1,-1));SafeInsets.apply(panel);
+        panelScroll=new android.widget.ScrollView(this);panelScroll.setFillViewport(true);panelScroll.addView(panel,new android.widget.ScrollView.LayoutParams(-1,-2));
+        root.addView(panelScroll,new FrameLayout.LayoutParams(-1,-1));SafeInsets.apply(panel);
         top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);top.setBackgroundColor(0xe611171d);top.setPadding(dp(10),0,dp(10),0);
         title=TvUi.label(this,"Торрент",16,Color.WHITE);title.setSingleLine(true);title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         top.addView(title,new LinearLayout.LayoutParams(0,-2,1));
@@ -161,7 +163,7 @@ public final class TorrentActivity extends Activity {
         if(request==PICK_LINK&&linkedSlot==null)return;
         acceptInput(()->readDescriptor(()->{
             byte[] bytes;try(InputStream in=getContentResolver().openInputStream(uri)){bytes=PlaylistInput.read(in,MAX_META,0);}
-            if(request==PICK_LINK)SavedDescriptor.save(this,linkedSlot,bytes);
+            if(request==PICK_LINK)SavedDescriptor.save(this,linkedSlot,bytes,linkedLabel);
             return bytes;
         },request==PICK_LINK?"Сохранение разрешённого файла…":"Чтение файла…",null));
     }
@@ -385,7 +387,7 @@ public final class TorrentActivity extends Activity {
         }else getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
     }
     private void startPlayer(long size){
-        playing=true;panel.setVisibility(View.GONE);surface.setVisibility(View.VISIBLE);top.setVisibility(View.VISIBLE);playbackStatus.setText("Подготовка видео…");playbackStatus.setVisibility(View.VISIBLE);immersive();surface.requestFocus();
+        playing=true;panelScroll.setVisibility(View.GONE);surface.setVisibility(View.VISIBLE);top.setVisibility(View.VISIBLE);playbackStatus.setText("Подготовка видео…");playbackStatus.setVisibility(View.VISIBLE);immersive();surface.requestFocus();
         try{
             final int playbackGeneration=generation;
             player=new SinglePlayer(this,surface,new SinglePlayer.Events(){
@@ -466,7 +468,7 @@ public final class TorrentActivity extends Activity {
         currentDescriptor=null;currentMagnet=null;currentFiles=java.util.Collections.emptyList();requestedNext=-1;nativeDetail="";
     }
     private void fail(String msg){
-        stop();surface.setVisibility(View.GONE);top.setVisibility(View.GONE);playbackStatus.setVisibility(View.GONE);panel.setVisibility(View.VISIBLE);
+        stop();surface.setVisibility(View.GONE);top.setVisibility(View.GONE);playbackStatus.setVisibility(View.GONE);panelScroll.setVisibility(View.VISIBLE);
         if(Build.VERSION.SDK_INT>=30){
             getWindow().setDecorFitsSystemWindows(true);WindowInsetsController c=getWindow().getInsetsController();if(c!=null)c.show(WindowInsets.Type.systemBars());
         }else getWindow().getDecorView().setSystemUiVisibility(0);

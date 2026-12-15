@@ -15,6 +15,10 @@ public final class SavedTorrentKeyTest {
         check(!SavedTorrentKey.canSave(full,a));
         check(SavedTorrentKey.canSave(full,SavedTorrentKey.slot("work:0")));
         check(SavedTorrentKey.canSave(Set.of(),a)&&!SavedTorrentKey.canSave(Set.of(),"bad"));
+        check(SavedTorrentKey.label(null).equals("Мой источник"));
+        check(SavedTorrentKey.label(" Название\n\tфильма ").equals("Название фильма"));
+        check(SavedTorrentKey.label("x".repeat(300)).length()==256);
+        check(SavedTorrentKey.label("x".repeat(255)+"😀").length()==255);
         System.out.println("SavedTorrentKeyTest "+n+"/"+n+" PASS");
     }
 }

@@ -320,13 +320,13 @@ public final class TrackerLibraryActivity extends Activity {
         TextView description=TvUi.label(this,m==null||m.overview.isEmpty()?"Описание пока отсутствует.":m.overview+"\n\nДанные: TMDB",15,Color.WHITE);info.addView(description);
         body.addView(info,new LinearLayout.LayoutParams(0,-2,1));scroll.addView(body);
         AlertDialog d=new AlertDialog.Builder(this).setView(scroll)
-            .setPositiveButton(linked||a!=null?"Смотреть":"Варианты",(dialog,w)->{if(linked)startActivity(new Intent(this,TorrentActivity.class).putExtra("saved_torrent_key",slot).putExtra("saved_torrent_play",true));else if(a!=null)startActivity(new Intent(this,TorrentActivity.class).putExtra("archive_id",a.id));else variants(work);})
+            .setPositiveButton(linked||a!=null?"Смотреть":"Варианты",(dialog,w)->{if(linked)startActivity(new Intent(this,TorrentActivity.class).putExtra("saved_torrent_key",slot).putExtra("saved_torrent_label",work.first.title).putExtra("saved_torrent_play",true));else if(a!=null)startActivity(new Intent(this,TorrentActivity.class).putExtra("archive_id",a.id));else variants(work);})
             .setNeutralButton(favorites.contains(work.first.key())?"Убрать":"В избранное",(dialog,w)->toggle(work))
             .setNegativeButton("Назад",null).create();
         if(slot!=null){
             Button own=TvUi.button(this,linked?"Управлять своим источником":"Привязать свой .torrent");
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(42));lp.setMargins(0,dp(10),0,0);info.addView(own,lp);
-            own.setOnClickListener(v->{d.dismiss();startActivity(new Intent(this,TorrentActivity.class).putExtra("saved_torrent_key",slot));});
+            own.setOnClickListener(v->{d.dismiss();startActivity(new Intent(this,TorrentActivity.class).putExtra("saved_torrent_key",slot).putExtra("saved_torrent_label",work.first.title));});
         }
         if(a==null){
             Button searchOpen=TvUi.button(this,"Найти открытое видео");
