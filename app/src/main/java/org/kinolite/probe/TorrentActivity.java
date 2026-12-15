@@ -40,7 +40,8 @@ public final class TorrentActivity extends Activity {
     private long session;
     private int generation;
     private boolean active,choosing,playing,launchConsumed,ended;
-    private String descriptorId,fileKey;
+    private String descriptorId,fileKey,activeArchiveId;
+    private int selectedFile=-1;
     private long lastSaved=-1;
     private static final long SAVE_INTERVAL_MS=30000L;
     private SinglePlayer player;
@@ -80,7 +81,7 @@ public final class TorrentActivity extends Activity {
         if(!active||isFinishing()||session!=0||input!=null)return;
         new AlertDialog.Builder(this).setTitle("Смотреть через торрент")
             .setMessage("Лицензия будет повторно проверена. BitTorrent может передавать фрагменты другим участникам; они могут видеть ваш IP. До 2 ГиБ на раздачу.")
-            .setNegativeButton("Отмена",null).setPositiveButton("Смотреть",(d,w)->readDescriptor(()->ArchiveTorrentIndex.descriptor(id),"Проверка открытой лицензии и загрузка .torrent…")).show();
+            .setNegativeButton("Отмена",null).setPositiveButton("Смотреть",(d,w)->readDescriptor(()->ArchiveTorrentIndex.descriptor(id),"Проверка открытой лицензии и загрузка .torrent…",id)).show();
     }
     private int dp(int value){return TvUi.dp(this,value);}
     private void chooseDescriptor(){
@@ -97,14 +98,14 @@ public final class TorrentActivity extends Activity {
         super.onActivityResult(request,result,data);
         if(result!=RESULT_OK||data==null||session!=0||input!=null)return;
         if(request==PICK_ARCHIVE){
-            String id=data.getStringExtra("archive_id");if(ArchiveTorrentIndex.idValid(id))readDescriptor(()->ArchiveTorrentIndex.descriptor(id),"Проверка источника и загрузка .torrent…");return;
+            String id=data.getStringExtra("archive_id");if(ArchiveTorrentIndex.idValid(id))readDescriptor(()->ArchiveTorrentIndex.descriptor(id),"Проверка источника и загрузка .torrent…",id);return;
         }
         if(request!=PICK||data.getData()==null)return;
         Uri uri=data.getData();if(!"content".equals(uri.getScheme()))return;
-        readDescriptor(()->{try(InputStream in=getContentResolver().openInputStream(uri)){return PlaylistInput.read(in,MAX_META,0);}},"Чтение файла…");
+        readDescriptor(()->{try(InputStream in=getContentResolver().openInputStream(uri)){return PlaylistInput.read(in,MAX_META,0);}},"Чтение файла…",null);
     }
     private interface DescriptorInput{byte[] read()throws Exception;}
-    private void readDescriptor(DescriptorInput source,String message){
+    private void readDescriptor(DescriptorInput source,String message,String archiveId){
         int token=++generation;pick.setEnabled(false);catalog.setEnabled(false);status.setText(message);
         input=worker.submit(()->{
             byte[] bytes=null;
@@ -118,7 +119,7 @@ public final class TorrentActivity extends Activity {
                 try{session=TorrentNative.begin(descriptor,new File(getCacheDir(),"torrent-v1").getAbsolutePath());}
                 catch(LinkageError|RuntimeException e){session=0;}
                 if(session<=0){fail("Движок недоступен или предыдущая сессия ещё очищается.");return;}
-                descriptorId=identity;fileKey=null;lastSaved=-1;ended=false;
+                descriptorId=identity;fileKey=null;lastSaved=-1;ended=false;activeArchiveId=archiveId;selectedFile=-1;
                 choosing=false;status.setText("Проверка раздачи…");ui.post(poll);
             });
         });
@@ -150,6 +151,11 @@ public final class TorrentActivity extends Activity {
                     labels.add((episode.isEmpty()?"":episode+"\n")+name+"  /  "+String.format(Locale.ROOT,"%.1f МиБ",size/1048576.0)+(position>0?"\nПродолжить с "+formatTime(position):""));names.add(name);indices.add(index);
                 }
                 if(indices.isEmpty()){fail("Подходящие видеофайлы отсутствуют.");return;}
+                String requestedDigest=getIntent().getStringExtra("recent_digest");
+                int requestedIndex=getIntent().getIntExtra("recent_index",-1);
+                if(activeArchiveId!=null&&activeArchiveId.equals(getIntent().getStringExtra("archive_id"))&&descriptorId.equals(requestedDigest)&&indices.contains(requestedIndex)){
+                    int at=indices.indexOf(requestedIndex);if(selectFile(requestedIndex,names.get(at)))ui.postDelayed(poll,300);return;
+                }
                 if(indices.size()==1){if(selectFile(indices.get(0),names.get(0)))ui.postDelayed(poll,300);return;}
                 choice=new AlertDialog.Builder(this).setTitle("Выберите видео")
                     .setItems(labels.toArray(new String[0]),(d,w)->{
@@ -176,7 +182,7 @@ public final class TorrentActivity extends Activity {
     }
     private boolean selectFile(int index,String name){
         if(session<=0||TorrentNative.select(session,index)!=1){fail("Не удалось выбрать видео.");return false;}
-        fileKey=TorrentResume.fileKey(index);title.setText(name);
+        fileKey=TorrentResume.fileKey(index);selectedFile=index;title.setText(name);
         status.setText("Подключение к раздаче…");
         return true;
     }
@@ -191,10 +197,17 @@ public final class TorrentActivity extends Activity {
         if(descriptorId==null||fileKey==null||player==null)return;
         if(!TorrentResume.shouldSave(player.hasRenderedFrame(),ended))return;
         long position=ended?0:player.position();
-        if(position==lastSaved)return;
-        ResumeHistory h=history();h.save(descriptorId,fileKey,position,-1,ended,false);
-        getSharedPreferences("torrent_history",MODE_PRIVATE).edit().putString("positions",h.encode()).apply();
-        lastSaved=position;
+        if(position!=lastSaved){
+            ResumeHistory h=history();h.save(descriptorId,fileKey,position,-1,ended,false);
+            getSharedPreferences("torrent_history",MODE_PRIVATE).edit().putString("positions",h.encode()).apply();
+            lastSaved=position;
+        }
+        if(activeArchiveId!=null&&selectedFile>=0){
+            android.content.SharedPreferences prefs=getSharedPreferences("archive_recent",MODE_PRIVATE);
+            ArchiveRecent recent=ArchiveRecent.decode(prefs.getString("entries",""));
+            recent.save(activeArchiveId,descriptorId,selectedFile,title.getText().toString(),position,System.currentTimeMillis());
+            prefs.edit().putString("entries",recent.encode()).apply();
+        }
     }
     private void immersive(){
         if(Build.VERSION.SDK_INT>=30){
@@ -212,7 +225,7 @@ public final class TorrentActivity extends Activity {
                     if(msg.startsWith("Ошибка"))ui.post(()->{if(playing&&generation==playbackGeneration)fail("Не удалось воспроизвести видео. Проверьте раздающих и формат файла.");});
                     else if(msg.startsWith("Первый кадр"))top.setVisibility(View.GONE);
                 }
-                public void ended(){if(generation!=playbackGeneration||!playing)return;ended=true;saveProgress();ui.post(()->{if(playing&&generation==playbackGeneration)fail("Просмотр завершён. Сеанс остановлен.");});}
+                public void ended(){if(generation!=playbackGeneration||!playing)return;ended=true;try{saveProgress();}catch(RuntimeException ignored){}ui.post(()->{if(playing&&generation==playbackGeneration)fail("Просмотр завершён. Сеанс остановлен.");});}
             });
             long resume=history().get(descriptorId,fileKey);lastSaved=resume;
             player.openTorrent(TorrentDataSource.source(Uri.parse("kinolite-torrent://session/"+session),TorrentNative.reader(session,size)),resume);
@@ -230,7 +243,7 @@ public final class TorrentActivity extends Activity {
         if(id>0)try{TorrentNative.stop(id);}catch(LinkageError ignored){}
         playing=false;choosing=false;
         if(player!=null){SinglePlayer old=player;player=null;old.close();}
-        descriptorId=null;fileKey=null;lastSaved=-1;ended=false;
+        descriptorId=null;fileKey=null;lastSaved=-1;ended=false;activeArchiveId=null;selectedFile=-1;
     }
     private void fail(String msg){
         stop();surface.setVisibility(View.GONE);top.setVisibility(View.GONE);panel.setVisibility(View.VISIBLE);

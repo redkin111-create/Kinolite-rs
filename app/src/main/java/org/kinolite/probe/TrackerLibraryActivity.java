@@ -32,12 +32,12 @@ public final class TrackerLibraryActivity extends Activity {
     private final Set<String> loading=new HashSet<>();
     private final Set<String> favorites=new HashSet<>();
     private boolean series,active,popular=true,savedOnly=false;
-    private int generation,metaGeneration;
+    private int generation,metaGeneration,quality;
     private GridView grid; private TextView status,section,empty; private EditText query; private Button sort,saved,art;
     private ArrayAdapter<TrackerLibrary.Work> adapter;
     @Override public void onCreate(Bundle state){
         super.onCreate(state);series=getIntent().getBooleanExtra("series",false);
-        if(state!=null){popular=state.getBoolean("popular",true);savedOnly=state.getBoolean("saved",false);}
+        if(state!=null){popular=state.getBoolean("popular",true);savedOnly=state.getBoolean("saved",false);quality=state.getInt("quality",0);}
         favorites.addAll(getPreferences(MODE_PRIVATE).getStringSet("favorites",Collections.emptySet()));
         metaPool.allowCoreThreadTimeOut(true);pool.allowCoreThreadTimeOut(true);
         cacheDir=new File(getCacheDir(),"catalog-v1");
@@ -47,6 +47,7 @@ public final class TrackerLibraryActivity extends Activity {
         TextView heading=TvUi.label(this,series?"Сериалы":"Фильмы",26,Color.WHITE);heading.setTypeface(Typeface.DEFAULT,Typeface.BOLD);heading.setPadding(dp(12),0,0,0);bar.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
         Button refresh=TvUi.button(this,"Обновить");refresh.setOnClickListener(v->load(true));bar.addView(refresh,new LinearLayout.LayoutParams(dp(102),dp(42)));
         art=TvUi.button(this,"TMDB");art.setOnClickListener(v->credentials());bar.addView(art,new LinearLayout.LayoutParams(dp(82),dp(42)));
+        Button recent=TvUi.button(this,"Продолжить");recent.setOnClickListener(v->recent());bar.addView(recent,new LinearLayout.LayoutParams(dp(112),dp(42)));
         root.addView(bar);
         LinearLayout controls=new LinearLayout(this);controls.setGravity(Gravity.CENTER_VERTICAL);query=new EditText(this);query.setSingleLine(true);query.setTextColor(Color.WHITE);query.setTextSize(15);query.setHint("Название в каталоге");query.setHintTextColor(TvUi.MUTED);
         query.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(128)});
@@ -60,6 +61,10 @@ public final class TrackerLibraryActivity extends Activity {
         section=TvUi.label(this,"Каталог",19,Color.WHITE);section.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
         tabs.addView(section,new LinearLayout.LayoutParams(0,dp(42),1));
         sort=TvUi.button(this,popular?"По сидам":"По источникам");sort.setOnClickListener(v->{popular=!popular;sort.setText(popular?"По сидам":"По источникам");render();});tabs.addView(sort,new LinearLayout.LayoutParams(dp(130),dp(38)));
+        Button qualities=TvUi.button(this,quality==0?"Качество":quality+"p");qualities.setOnClickListener(v->{
+            String[] names={"Любое","480p","576p","720p","1080p","2160p"};int[] values={0,480,576,720,1080,2160};
+            new AlertDialog.Builder(this).setTitle("Качество по названию раздачи").setItems(names,(d,i)->{quality=values[i];qualities.setText(quality==0?"Качество":quality+"p");render();}).setNegativeButton("Назад",null).show();
+        });tabs.addView(qualities,new LinearLayout.LayoutParams(dp(100),dp(38)));
         saved=TvUi.button(this,savedOnly?"Все":"Избранное");saved.setOnClickListener(v->{savedOnly=!savedOnly;saved.setText(savedOnly?"Все":"Избранное");render();});tabs.addView(saved,new LinearLayout.LayoutParams(dp(112),dp(38)));root.addView(tabs);
         status=TvUi.label(this,"",12,TvUi.MUTED);status.setMaxLines(2);root.addView(status);
         FrameLayout content=new FrameLayout(this);
@@ -160,6 +165,23 @@ public final class TrackerLibraryActivity extends Activity {
         });
     }
     private void messageWithCache(String name,String message){states.put(name,message+" (старые данные)");}
+    private void recent(){
+        android.content.SharedPreferences prefs=getSharedPreferences("archive_recent",MODE_PRIVATE);
+        ArchiveRecent h=ArchiveRecent.decode(prefs.getString("entries",""));
+        List<ArchiveRecent.Entry> entries=h.entries();
+        if(entries.isEmpty()){new AlertDialog.Builder(this).setTitle("Продолжить просмотр").setMessage("Здесь появятся незавершённые открытые раздачи Internet Archive. Свои .torrent можно открыть повторно.").setPositiveButton("Закрыть",null).show();return;}
+        String[] labels=new String[entries.size()];
+        for(int i=0;i<labels.length;i++){
+            ArchiveRecent.Entry e=entries.get(i);long sec=e.position/1000;
+            labels[i]=e.title+"\n"+String.format(Locale.ROOT,"%d:%02d:%02d",sec/3600,(sec/60)%60,sec%60);
+        }
+        new AlertDialog.Builder(this).setTitle("Продолжить просмотр").setItems(labels,(d,i)->{
+            ArchiveRecent.Entry e=entries.get(i);
+            startActivity(new Intent(this,TorrentActivity.class).putExtra("archive_id",e.id).putExtra("recent_digest",e.digest).putExtra("recent_index",e.index));
+        }).setNegativeButton("Назад",null).setNeutralButton("Очистить список",(d,w)->new AlertDialog.Builder(this).setTitle("Очистить список?")
+            .setMessage("Удалятся только записи из списка продолжения открытых раздач. Позиции для своих .torrent сохранятся.")
+            .setNegativeButton("Отмена",null).setPositiveButton("Очистить",(a,b)->prefs.edit().remove("entries").apply()).show()).show();
+    }
     private void credentials(){
         EditText token=new EditText(this);token.setSingleLine(true);token.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
         token.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(2048)});
@@ -199,7 +221,9 @@ public final class TrackerLibraryActivity extends Activity {
     private void render(){
         String oldKey=null;int selected=grid.getSelectedItemPosition();
         if(selected>=0&&selected<works.size())oldKey=works.get(selected).first.key();
-        works=TrackerLibrary.group(rows,query.getText().toString(),popular);
+        List<TrackerLibrary.Release> filtered=new ArrayList<>();
+        for(TrackerLibrary.Release r:rows)if(ReleaseFacts.matches(r.raw,quality))filtered.add(r);
+        works=TrackerLibrary.group(filtered,query.getText().toString(),popular);
         if(savedOnly)works.removeIf(w->!favorites.contains(w.first.key()));
         section.setText(savedOnly?"Избранное":popular?"Популярные раздачи":"Каталог источников");
         StringBuilder text=new StringBuilder();for(Map.Entry<String,String> s:states.entrySet()){if(text.length()>0)text.append("   ");text.append(s.getKey()).append(": ").append(s.getValue());}
@@ -264,5 +288,5 @@ public final class TrackerLibraryActivity extends Activity {
     @Override protected void onResume(){super.onResume();active=true;if(rows.isEmpty()||states.values().stream().anyMatch(v->v.equals("загрузка")||v.startsWith("обновление"))||fetchedAt.values().stream().anyMatch(t->!CatalogCache.usable(t,System.currentTimeMillis())||System.currentTimeMillis()-t>=CatalogCache.FRESH_MS))load(false);else render();}
     @Override protected void onPause(){active=false;cancel();metaGeneration++;metaPool.getQueue().clear();loading.clear();super.onPause();}
     @Override protected void onDestroy(){cancel();pool.shutdownNow();metaPool.shutdownNow();super.onDestroy();}
-    @Override protected void onSaveInstanceState(Bundle b){b.putBoolean("popular",popular);b.putBoolean("saved",savedOnly);b.putString("query",query.getText().toString());super.onSaveInstanceState(b);}
+    @Override protected void onSaveInstanceState(Bundle b){b.putBoolean("popular",popular);b.putBoolean("saved",savedOnly);b.putInt("quality",quality);b.putString("query",query.getText().toString());super.onSaveInstanceState(b);}
 }
