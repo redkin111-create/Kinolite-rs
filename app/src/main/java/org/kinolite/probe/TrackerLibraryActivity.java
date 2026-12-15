@@ -11,13 +11,16 @@ import android.text.TextUtils;
 import android.view.*;
 import android.view.inputmethod.EditorInfo;
 import android.widget.*;
+import java.io.File;
+import java.io.IOException;
 import java.util.*;
 import java.util.concurrent.*;
 
 public final class TrackerLibraryActivity extends Activity {
     private static final String ARCHIVE="Internet Archive";
-    private static final int LIMIT=450;
-    private final ExecutorService pool=Executors.newFixedThreadPool(3);
+    private final ThreadPoolExecutor pool=new ThreadPoolExecutor(3,3,10,TimeUnit.SECONDS,new ArrayBlockingQueue<>(3));
+    private final Map<String,Long> fetchedAt=new HashMap<>();
+    private File cacheDir; private boolean refreshing;
     private final ThreadPoolExecutor metaPool=new ThreadPoolExecutor(2,2,10,TimeUnit.SECONDS,new ArrayBlockingQueue<>(20));
     private final List<Future<?>> tasks=new ArrayList<>();
     private final List<TrackerLibrary.Release> rows=new ArrayList<>();
@@ -36,12 +39,13 @@ public final class TrackerLibraryActivity extends Activity {
         super.onCreate(state);series=getIntent().getBooleanExtra("series",false);
         if(state!=null){popular=state.getBoolean("popular",true);savedOnly=state.getBoolean("saved",false);}
         favorites.addAll(getPreferences(MODE_PRIVATE).getStringSet("favorites",Collections.emptySet()));
-        metaPool.allowCoreThreadTimeOut(true);
+        metaPool.allowCoreThreadTimeOut(true);pool.allowCoreThreadTimeOut(true);
+        cacheDir=new File(getCacheDir(),"catalog-v1");
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(TvUi.BG);root.setPadding(dp(18),dp(10),dp(18),dp(8));
         LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER_VERTICAL);
         Button back=TvUi.button(this,"Назад");back.setOnClickListener(v->finish());bar.addView(back,new LinearLayout.LayoutParams(dp(78),dp(42)));
         TextView heading=TvUi.label(this,series?"Сериалы":"Фильмы",26,Color.WHITE);heading.setTypeface(Typeface.DEFAULT,Typeface.BOLD);heading.setPadding(dp(12),0,0,0);bar.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
-        Button refresh=TvUi.button(this,"Обновить");refresh.setOnClickListener(v->load());bar.addView(refresh,new LinearLayout.LayoutParams(dp(102),dp(42)));
+        Button refresh=TvUi.button(this,"Обновить");refresh.setOnClickListener(v->load(true));bar.addView(refresh,new LinearLayout.LayoutParams(dp(102),dp(42)));
         art=TvUi.button(this,"TMDB");art.setOnClickListener(v->credentials());bar.addView(art,new LinearLayout.LayoutParams(dp(82),dp(42)));
         root.addView(bar);
         LinearLayout controls=new LinearLayout(this);controls.setGravity(Gravity.CENTER_VERTICAL);query=new EditText(this);query.setSingleLine(true);query.setTextColor(Color.WHITE);query.setTextSize(15);query.setHint("Название в каталоге");query.setHintTextColor(TvUi.MUTED);
@@ -68,13 +72,13 @@ public final class TrackerLibraryActivity extends Activity {
         root.addView(content,new LinearLayout.LayoutParams(-1,0,1));SafeInsets.apply(root);setContentView(root);
     }
     private int dp(int x){return TvUi.dp(this,x);}
-    private void cancel(){generation++;for(Future<?> f:tasks)f.cancel(true);tasks.clear();}
-    private void load(){
-        cancel();int token=generation;rows.clear();states.clear();states.put(TrackerBrowse.RUTOR,"загрузка");states.put(TrackerBrowse.RT,"загрузка");
+    private void cancel(){generation++;for(Future<?> f:tasks)f.cancel(true);tasks.clear();pool.purge();refreshing=false;}
+    private void load(boolean force){
+        cancel();int token=generation;refreshing=true;states.clear();states.put(TrackerBrowse.RUTOR,"загрузка");states.put(TrackerBrowse.RT,"загрузка");
         if(!series)states.put(ARCHIVE,"загрузка");render();
-        submit(TrackerBrowse.RUTOR,token,()->TrackerBrowse.rutor(series));
-        submit(TrackerBrowse.RT,token,()->TrackerBrowse.rutracker(series));
-        if(!series)submit(ARCHIVE,token,()->{
+        submit(TrackerBrowse.RUTOR,token,force,()->TrackerBrowse.rutor(series));
+        submit(TrackerBrowse.RT,token,force,()->TrackerBrowse.rutracker(series));
+        if(!series)submit(ARCHIVE,token,force,()->{
             ArchiveTorrentIndex.Page page=ArchiveTorrentIndex.search("",true,1);
             if(page.rows.isEmpty())page=ArchiveTorrentIndex.search("",false,1);
             List<TrackerLibrary.Release> result=new ArrayList<>();
@@ -83,18 +87,56 @@ public final class TrackerLibraryActivity extends Activity {
         });
     }
     private interface Load{List<TrackerLibrary.Release> get()throws Exception;}
-    private void submit(String name,int token,Load load){
-        tasks.add(pool.submit(()->{
-            List<TrackerLibrary.Release> items;String message;
-            try{items=load.get();message=items.isEmpty()?"нет записей":items.size()+" записей";}
-            catch(Exception e){items=Collections.emptyList();message="недоступен";}
-            List<TrackerLibrary.Release> result=items;String msg=message;
-            runOnUiThread(()->{
-                if(!active||token!=generation||isDestroyed())return;states.put(name,msg);
-                rows.addAll(result.subList(0,Math.min(result.size(),Math.max(0,LIMIT-rows.size()))));render();
-            });
-        }));
+    private void submit(String name,int token,boolean force,Load load){
+        try{tasks.add(pool.submit(()->{
+            long now=System.currentTimeMillis();
+            CatalogCache.Snapshot cached=CatalogCache.read(cacheDir,name,series,now);
+            if(Thread.currentThread().isInterrupted())return;
+            if(cached!=null){
+                List<TrackerLibrary.Release> previous=new ArrayList<>();
+                for(CatalogCache.Row row:cached.rows)previous.add(new TrackerLibrary.Release(name,row.id,row.title,row.seeds,series));
+                boolean fresh=!force&&cached.fresh(now);
+                publish(name,token,previous,fresh?"кэш "+previous.size():"обновление (кэш)",fresh,cached.savedAt);
+                if(fresh)return;
+            }
+            try{
+                List<TrackerLibrary.Release> items=load.get();
+                if(Thread.currentThread().isInterrupted())return;
+                List<TrackerLibrary.Release> result=new ArrayList<>();
+                List<CatalogCache.Row> stored=new ArrayList<>();
+                Set<String> ids=new HashSet<>();
+                for(TrackerLibrary.Release row:items){
+                    if(result.size()>=CatalogCache.MAX_ROWS)break;
+                    if(!name.equals(row.source)||row.series!=series||!ids.add(row.id))continue;
+                    result.add(row);stored.add(new CatalogCache.Row(row.id,row.raw,row.seeds));
+                }
+                long saved=System.currentTimeMillis();String note="";
+                // An empty page may indicate markup changes rather than an empty catalogue.
+                // Keep the previous non-empty snapshot until provider fixtures establish that distinction.
+                if(result.isEmpty()){
+                    publish(name,token,null,"нет новых записей",true,0);return;
+                }
+                try{CatalogCache.write(cacheDir,name,series,saved,stored);}catch(IOException e){note=" (без кэша)";}
+                if(Thread.currentThread().isInterrupted())return;
+                publish(name,token,result,result.size()+" записей"+note,true,saved);
+            }catch(Exception e){
+                if(!Thread.currentThread().isInterrupted())publish(name,token,null,"недоступен",true,0);
+            }
+        }));}catch(RejectedExecutionException e){publish(name,token,null,"занят, повторите обновление",true,0);}
     }
+    private void publish(String name,int token,List<TrackerLibrary.Release> result,String message,boolean done,long saved){
+        runOnUiThread(()->{
+            if(!active||token!=generation||isDestroyed())return;
+            if(result!=null){
+                rows.removeIf(r->name.equals(r.source));rows.addAll(result);
+                if(saved>0)fetchedAt.put(name,saved);
+            }else if(rows.stream().anyMatch(r->name.equals(r.source)))messageWithCache(name,message);
+            if(result!=null||rows.stream().noneMatch(r->name.equals(r.source)))states.put(name,message);
+            if(done){refreshing=states.values().stream().anyMatch(v->v.equals("загрузка")||v.startsWith("обновление"));}
+            render();
+        });
+    }
+    private void messageWithCache(String name,String message){states.put(name,message+" (старые данные)");}
     private void credentials(){
         EditText token=new EditText(this);token.setSingleLine(true);token.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
         token.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(2048)});
@@ -140,7 +182,7 @@ public final class TrackerLibraryActivity extends Activity {
         StringBuilder text=new StringBuilder();for(Map.Entry<String,String> s:states.entrySet()){if(text.length()>0)text.append("   ");text.append(s.getKey()).append(": ").append(s.getValue());}
         text.append("   |   ").append(works.size()).append(" произведений");if(!MovieMetadata.token.isEmpty())text.append("   |   TMDB");
         status.setText(text);
-        empty.setText(states.containsValue("загрузка")?"Загрузка каталога…":savedOnly?"Здесь появятся сохранённые произведения":query.length()>0?"Ничего не найдено в загруженных записях":"Нет доступных записей. Обновите каталог или откройте свой файл.");
+        empty.setText(refreshing?"Загрузка каталога…":savedOnly?"Здесь появятся сохранённые произведения":query.length()>0?"Ничего не найдено в загруженных записях":"Нет доступных записей. Обновите каталог или откройте свой файл.");
         adapter=new ArrayAdapter<TrackerLibrary.Work>(this,0,new ArrayList<>(works)){
             @Override public View getView(int pos,View recycled,ViewGroup parent){
                 LinearLayout card;ImageView image;TextView fallback,title,meta;
@@ -196,7 +238,7 @@ public final class TrackerLibraryActivity extends Activity {
                 }).show();
         }).setNegativeButton("Назад",null).show();
     }
-    @Override protected void onResume(){super.onResume();active=true;if(rows.isEmpty()||states.containsValue("загрузка"))load();else render();}
+    @Override protected void onResume(){super.onResume();active=true;if(rows.isEmpty()||states.values().stream().anyMatch(v->v.equals("загрузка")||v.startsWith("обновление"))||fetchedAt.values().stream().anyMatch(t->System.currentTimeMillis()-t>=CatalogCache.FRESH_MS))load(false);else render();}
     @Override protected void onPause(){active=false;cancel();metaGeneration++;metaPool.getQueue().clear();loading.clear();super.onPause();}
     @Override protected void onDestroy(){cancel();pool.shutdownNow();metaPool.shutdownNow();super.onDestroy();}
     @Override protected void onSaveInstanceState(Bundle b){b.putBoolean("popular",popular);b.putBoolean("saved",savedOnly);b.putString("query",query.getText().toString());super.onSaveInstanceState(b);}
