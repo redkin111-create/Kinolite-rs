@@ -57,11 +57,29 @@ public final class StartActivity extends Activity {
         Button b=TvUi.button(this,name+"\n"+hint);b.setTextSize(15);b.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);b.setMaxLines(4);b.setEllipsize(TextUtils.TruncateAt.END);b.setPadding(dp(12),dp(6),dp(10),dp(6));b.setOnClickListener(v->action.run());
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(76),1);lp.setMargins(0,0,dp(8),dp(6));parent.addView(b,lp);
     }
+    private void previewCard(LinearLayout parent,OpenCinema.Entry item){
+        LinearLayout tile=new LinearLayout(this);tile.setOrientation(LinearLayout.VERTICAL);
+        tile.setPadding(dp(6),dp(6),dp(6),dp(8));tile.setFocusable(true);tile.setClickable(true);
+        tile.setDescendantFocusability(android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        tile.setBackground(TvUi.focus(this));
+        FrameLayout art=new FrameLayout(this);art.setBackgroundColor(TvUi.SURFACE);
+        TextView fallback=TvUi.label(this,"▶",26,TvUi.MUTED);fallback.setGravity(Gravity.CENTER);
+        art.addView(fallback,new FrameLayout.LayoutParams(-1,-1));
+        ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        art.addView(image,new FrameLayout.LayoutParams(-1,-1));ArtworkLoader.bind(image,item.poster);
+        tile.addView(art,new LinearLayout.LayoutParams(-1,dp(90)));
+        TextView title=TvUi.label(this,item.title,16,Color.WHITE);title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        title.setMaxLines(1);title.setEllipsize(TextUtils.TruncateAt.END);title.setPadding(dp(4),dp(6),dp(4),0);tile.addView(title);
+        TextView detail=TvUi.label(this,item.year+" • Открытое кино",12,TvUi.MUTED);detail.setPadding(dp(4),dp(2),dp(4),0);tile.addView(detail);
+        tile.setContentDescription(item.title+", "+item.year);
+        tile.setOnClickListener(v->startActivity(new Intent(this,CinemaActivity.class).putExtra("series",false).putExtra("open_entry",item.id)));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(0,0,dp(8),dp(8));parent.addView(tile,lp);
+    }
     private void fill(){
         List<ArchiveRecent.Entry> entries=ArchiveRecent.decode(getSharedPreferences("archive_recent",MODE_PRIVATE).getString("entries","")).entries();
         recentRow.removeAllViews();recentShelf.setVisibility(entries.isEmpty()?View.GONE:View.VISIBLE);recentNote.setText("Возобновление после проверки источника");
         for(ArchiveRecent.Entry e:entries.subList(0,Math.min(3,entries.size())))card(recentRow,e.title,HomeShelf.time(e.position),()->startActivity(new Intent(this,TorrentActivity.class).putExtra("archive_id",e.id).putExtra("recent_digest",e.digest).putExtra("recent_index",e.index)));
-        openRow.removeAllViews();openNote.setText("Свободные фильмы • без подписки");for(OpenCinema.Entry item:OpenCinema.starters().subList(0,Math.min(3,OpenCinema.starters().size())))card(openRow,item.title,item.year+" • смотреть",()->startActivity(new Intent(this,CinemaActivity.class).putExtra("series",false).putExtra("open_entry",item.id)));
+        openRow.removeAllViews();openNote.setText("Свободные фильмы • без подписки");for(OpenCinema.Entry item:OpenCinema.starters().subList(0,Math.min(3,OpenCinema.starters().size())))previewCard(openRow,item);
     }
     @Override protected void onResume(){super.onResume();fill();}
 }

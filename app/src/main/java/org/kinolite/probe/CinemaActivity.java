@@ -33,7 +33,7 @@ public final class CinemaActivity extends Activity {
     private EditText search;private Button next,prev;
     private final ArrayList<OpenCinema.Entry> rows=new ArrayList<>();
     private final ThreadPoolExecutor worker=new ThreadPoolExecutor(1,1,5,TimeUnit.SECONDS,new LinkedBlockingQueue<>());
-    private Future<?> pending;private boolean initialEntryHandled;
+    private Future<?> pending;
     @Override public void onCreate(Bundle state){
         super.onCreate(state);series=getIntent().getBooleanExtra("series",false);worker.allowCoreThreadTimeOut(true);
         if(state!=null){query=state.getString("query","");offset=state.getInt("offset");episodes=state.getBoolean("episodes");seriesId=state.getString("series_id","");}
@@ -59,7 +59,7 @@ public final class CinemaActivity extends Activity {
         prev.setOnClickListener(v->{offset=Math.max(0,offset-OpenCinema.PAGE);load();});next.setOnClickListener(v->{if(more){offset+=OpenCinema.PAGE;load();}});
         pages.addView(prev,new LinearLayout.LayoutParams(0,dp(36),1));pages.addView(next,new LinearLayout.LayoutParams(0,dp(36),1));root.addView(pages);
         SafeInsets.apply(root);setContentView(root);active=true;load();
-        if(state==null){String wanted=getIntent().getStringExtra("open_entry");if(wanted!=null)for(OpenCinema.Entry item:OpenCinema.starters())if(item.id.equals(wanted)){initialEntryHandled=true;grid.post(()->{if(active&&!isFinishing())choose(item);});break;}}
+        if(state==null){String wanted=getIntent().getStringExtra("open_entry");if(wanted!=null)for(OpenCinema.Entry item:OpenCinema.starters())if(item.id.equals(wanted)){grid.post(()->{if(active&&!isFinishing())choose(item);});break;}}
     }
     private int dp(int v){return TvUi.dp(this,v);}
     private void searchNow(){if(episodes)return;query=search.getText().toString();offset=0;load();}
@@ -80,7 +80,7 @@ public final class CinemaActivity extends Activity {
             List<OpenCinema.Entry> data;boolean hasMore=false;String message;
             try{
                 OpenCinema.Page result=OpenCinema.films(q,page);data=new ArrayList<>(result.rows);hasMore=result.more;
-                if(page==0)for(OpenCinema.Entry item:OpenCinema.starters())if(item.title.toLowerCase(Locale.ROOT).contains(q.trim().toLowerCase(Locale.ROOT)))data.add(0,item);
+                if(page==0){ArrayList<OpenCinema.Entry> featured=new ArrayList<>();for(OpenCinema.Entry item:OpenCinema.starters())if(item.title.toLowerCase(Locale.ROOT).contains(q.trim().toLowerCase(Locale.ROOT)))featured.add(item);data.addAll(0,featured);}
                 message="WikiFlix • свободное кино • язык и источник проверяются при выборе";
             }catch(Exception e){
                 data=new ArrayList<>();
@@ -92,6 +92,9 @@ public final class CinemaActivity extends Activity {
         });
     }
     private void display(List<OpenCinema.Entry> result,boolean m,String msg){
+        int previous=grid.getSelectedItemPosition();
+        String selected=previous>=0&&previous<rows.size()?rows.get(previous).id:null;
+        boolean hadFocus=grid.hasFocus();
         rows.clear();rows.addAll(result);more=m;status.setText(msg+(rows.isEmpty()?" • Ничего не найдено":" • "+rows.size()+" поз."));
         prev.setVisibility(!series&&offset>0?View.VISIBLE:View.GONE);next.setVisibility(!series&&more?View.VISIBLE:View.GONE);
         grid.setAdapter(new ArrayAdapter<OpenCinema.Entry>(this,0,new ArrayList<>(rows)){
@@ -103,7 +106,7 @@ public final class CinemaActivity extends Activity {
                     card=new LinearLayout(CinemaActivity.this);card.setOrientation(LinearLayout.VERTICAL);card.setPadding(dp(8),dp(8),dp(8),dp(8));card.setBackground(TvUi.shape(CinemaActivity.this,TvUi.PANEL,Color.TRANSPARENT));
                     FrameLayout frame=new FrameLayout(CinemaActivity.this);TextView fallback=TvUi.label(CinemaActivity.this,"КИНО",17,TvUi.MUTED);fallback.setGravity(Gravity.CENTER);
                     frame.setBackgroundColor(0xff293a40);frame.addView(fallback,new FrameLayout.LayoutParams(-1,-1));
-                    art=new ImageView(CinemaActivity.this);art.setScaleType(ImageView.ScaleType.FIT_CENTER);frame.addView(art,new FrameLayout.LayoutParams(-1,-1));
+                    art=new ImageView(CinemaActivity.this);art.setScaleType(ImageView.ScaleType.CENTER_CROP);frame.addView(art,new FrameLayout.LayoutParams(-1,-1));
                     card.addView(frame,new LinearLayout.LayoutParams(-1,dp(144)));
                     caption=TvUi.label(CinemaActivity.this,"",16,Color.WHITE);caption.setMaxLines(2);caption.setEllipsize(android.text.TextUtils.TruncateAt.END);
                     card.addView(caption,new LinearLayout.LayoutParams(-1,dp(42)));card.setTag(new View[]{art,caption});
@@ -111,7 +114,8 @@ public final class CinemaActivity extends Activity {
                 OpenCinema.Entry item=getItem(pos);caption.setText(item.title+(item.year>0?" • "+item.year:""));ArtworkLoader.bind(art,item.poster);return card;
             }
         });
-        if(!rows.isEmpty())grid.requestFocus();
+        if(selected!=null)for(int i=0;i<rows.size();i++)if(selected.equals(rows.get(i).id)){grid.setSelection(i);break;}
+        if(hadFocus&&!rows.isEmpty())grid.requestFocus();
     }
     private void choose(OpenCinema.Entry item){
         if(series&&!episodes){seriesId=item.id;episodes=true;load();return;}

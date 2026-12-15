@@ -41,15 +41,15 @@ final class OpenCinema {
     private OpenCinema(){}
     static List<Entry> starters(){
         ArrayList<Entry> list=new ArrayList<>();
-        list.add(new Entry("open:bbb","Большой Бак Банни",2008,"Анимационная короткометражка Blender Foundation. Без необходимости русской озвучки.",null,"Big Buck Bunny alt.webm"));
-        list.add(new Entry("open:spring","Весна",2019,"Короткометражная анимация о пастушке и её собаке.",thumb("Spring2019AlphaPosterBlender.jpg"),"Spring - Blender Open Movie.webm"));
-        list.add(new Entry("open:elephants","Мечта слонов",2006,"Фантастическая анимационная короткометражка.",null,"Elephants Dream (2006).webm"));
-        list.add(new Entry("open:steel","Слёзы стали",2012,"Научно-фантастический короткометражный фильм.",null,"Tears of Steel 1080p.webm"));
+        list.add(new Entry("open:bbb","Большой Бак Банни",2008,"Анимационная короткометражка Blender Foundation. Без необходимости русской озвучки.","https://upload.wikimedia.org/wikipedia/commons/thumb/8/88/Big_Buck_Bunny_alt.webm/320px--Big_Buck_Bunny_alt.webm.jpg","Big Buck Bunny alt.webm"));
+        list.add(new Entry("open:spring","Весна",2019,"Короткометражная анимация о пастушке и её собаке.","https://upload.wikimedia.org/wikipedia/commons/thumb/a/a5/Spring_-_Blender_Open_Movie.webm/330px--Spring_-_Blender_Open_Movie.webm.jpg","Spring - Blender Open Movie.webm"));
+        list.add(new Entry("open:elephants","Мечта слонов",2006,"Фантастическая анимационная короткометражка.","https://upload.wikimedia.org/wikipedia/commons/thumb/a/a2/Elephants_Dream_%282006%29.webm/330px--Elephants_Dream_%282006%29.webm.jpg","Elephants Dream (2006).webm"));
+        list.add(new Entry("open:steel","Слёзы стали",2012,"Научно-фантастический короткометражный фильм.","https://upload.wikimedia.org/wikipedia/commons/thumb/c/cb/Tears_of_Steel_1080p.webm/330px--Tears_of_Steel_1080p.webm.jpg","Tears of Steel 1080p.webm"));
         return list;
     }
     static List<Entry> series(){
         ArrayList<Entry> list=new ArrayList<>();
-        list.add(new Entry("open:caminandes","Каминандес (Caminandes)",2013,"Открытый анимационный мини-сериал о ламе Коро. Без диалогов.",null,null));
+        list.add(new Entry("open:caminandes","Каминандес (Caminandes)",2013,"Открытый анимационный мини-сериал о ламе Коро. Без диалогов.","https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Caminandes_3_-_Llamigos_-_Blender_Animated_Short.webm/330px--Caminandes_3_-_Llamigos_-_Blender_Animated_Short.webm.jpg",null));
         return list;
     }
     static List<Entry> episodes(String id){
@@ -57,7 +57,7 @@ final class OpenCinema {
         if("open:caminandes".equals(id)){
             list.add(new Entry("open:caminandes:1","Сезон 1 • Серия 1 — Llama Drama",2013,"",null,"Caminandes- Llama Drama - Short Movie.ogv"));
             list.add(new Entry("open:caminandes:2","Сезон 1 • Серия 2 — Gran Dillama",2013,"",null,"Caminandes - Gran Dillama - Blender Foundation's new Open Movie.webm"));
-            list.add(new Entry("open:caminandes:3","Сезон 1 • Серия 3 — Llamigos",2016,"",null,"Caminandes 3 - Llamigos - Blender Animated Short.webm"));
+            list.add(new Entry("open:caminandes:3","Сезон 1 • Серия 3 — Llamigos",2016,"","https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Caminandes_3_-_Llamigos_-_Blender_Animated_Short.webm/330px--Caminandes_3_-_Llamigos_-_Blender_Animated_Short.webm.jpg","Caminandes 3 - Llamigos - Blender Animated Short.webm"));
         }
         return list;
     }
