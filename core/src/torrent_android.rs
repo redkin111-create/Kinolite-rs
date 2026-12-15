@@ -393,3 +393,28 @@ fn host_probe_source(source:Source,peer:SocketAddr,expected:Vec<u8>,file_id:usiz
     println!("ACTOR_STOP_CLEANUP_PASS");
     Ok(())
 }
+
+#[cfg(test)]
+mod magnet_policy_tests {
+    use super::*;
+    const HASH:&str="0123456789abcdef0123456789abcdef01234567";
+    fn input(extra:&str)->String{
+        format!("magnet:?xt=urn:btih:{HASH}&tr=https%3A%2F%2Ftracker.example%2Fannounce{extra}")
+    }
+    #[test] fn canonical_v1(){
+        assert!(validate_magnet(&input("")).is_ok());
+        assert!(validate_magnet(&input("&tr=udp%3A%2F%2Ftracker.example%3A6969")).is_ok());
+    }
+    #[test] fn reject_external_sources_and_credentials(){
+        for extra in ["&xs=https%3A%2F%2Fexample.invalid%2Fa","&tr=file%3A%2F%2F%2Fetc%2Fx","&tr=https%3A%2F%2Fu%3Ap%40tracker.example%2Fannounce","&tr=udp%3A%2F%2Ftracker.example","&tr=https%3A%2F%2Ftracker.example%3A0","&tr=https%3A%2F%2Ftracker.example%2Fannounce","&dn=Film","#fragment"]{
+            assert!(validate_magnet(&input(extra)).is_err(),"{extra}");
+        }
+    }
+    #[test] fn require_single_normalized_hash_and_tracker(){
+        assert!(validate_magnet(&format!("magnet:?xt=urn:btih:{HASH}")).is_err());
+        assert!(validate_magnet(&input(&format!("&xt=urn:btih:{HASH}"))).is_err());
+        assert!(validate_magnet(&input("").replace(HASH,&HASH.to_uppercase())).is_err());
+        assert!(validate_magnet(&input("").replace(HASH,"abc")).is_err());
+        assert!(validate_magnet(&input(&format!("&tr={}","a".repeat(MAX_MAGNET)))).is_err());
+    }
+}

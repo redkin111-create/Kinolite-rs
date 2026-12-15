@@ -54,7 +54,7 @@ jobs:
       - run: rustup toolchain install stable --profile minimal
       - run: python3 -m unittest discover -s tools -p test_prepare_rqbit.py
       - run: python3 tools/prepare_rqbit.py
-      - run: cargo +stable test --manifest-path core/Cargo.toml
+      - run: cargo +stable test --manifest-path core/Cargo.toml --features torrent-host-test
       - name: Verify bundled IPTV assets
         run: python3 tools/check_bundled_sources.py
       - name: Host Java policy checks
