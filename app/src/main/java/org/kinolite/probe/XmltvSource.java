@@ -65,9 +65,14 @@ final class XmltvSource {
         if(source==null||source.remote.isEmpty())throw new IOException("guide source");
         PlaylistInput.sourceUri(source.remote);return source.remote;
     }
+    private static File currentCache(Context c){
+        if(!REMOTE.equals(prefs(c).getString(KEY,"")))return null;
+        try{return cache(c,url(c));}catch(Exception e){return null;}
+    }
     static synchronized String selectUrl(Context c,String raw){
         try{PlaylistInput.sourceUri(raw);}catch(IllegalArgumentException e){return "invalid_url";}
         String old=prefs(c).getString(KEY,"");
+        cleanup(c,currentCache(c));
         try{
             File downloaded=download(c,raw);
             if(Thread.currentThread().isInterrupted())return "cancelled";
@@ -79,10 +84,11 @@ final class XmltvSource {
             return "ok";
         }catch(GeneralSecurityException e){return "storage_error";}
         catch(Exception e){return Thread.currentThread().isInterrupted()?"cancelled":"guide_error";}
+        finally{cleanup(c,currentCache(c));}
     }
     static synchronized String refreshRemote(Context c){
         if(!REMOTE.equals(prefs(c).getString(KEY,"")))return "no_remote_guide";
-        try{String raw=url(c);File file=cache(c,raw);attempted=file.getName();attemptAt=SystemClock.elapsedRealtime();download(c,raw);cleanup(c,file);return "ok";}
+        try{String raw=url(c);File file=cache(c,raw);cleanup(c,file);attempted=file.getName();attemptAt=SystemClock.elapsedRealtime();download(c,raw);cleanup(c,file);return "ok";}
         catch(Exception e){return Thread.currentThread().isInterrupted()?"cancelled":"guide_error";}
     }
     private static File download(Context c,String raw)throws Exception{
@@ -122,6 +128,7 @@ final class XmltvSource {
             long now=SystemClock.elapsedRealtime();
             if(age(file)>=FRESH_MS&&(!file.getName().equals(attempted)||now-attemptAt>=RETRY_MS)){
                 attempted=file.getName();attemptAt=now;
+                cleanup(c,file);
                 try{download(c,source);cleanup(c,file);}catch(Exception e){if(Thread.currentThread().isInterrupted())return "Обновление программы отменено.";}
             }
             long age=age(file);

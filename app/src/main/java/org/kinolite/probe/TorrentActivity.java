@@ -227,7 +227,12 @@ public final class TorrentActivity extends Activity {
                 }
                 public void ended(){if(generation!=playbackGeneration||!playing)return;ended=true;try{saveProgress();}catch(RuntimeException ignored){}ui.post(()->{if(playing&&generation==playbackGeneration)fail("Просмотр завершён. Сеанс остановлен.");});}
             });
-            long resume=history().get(descriptorId,fileKey);lastSaved=resume;
+            long resume=history().get(descriptorId,fileKey);
+            if(resume==0&&activeArchiveId!=null&&descriptorId.equals(getIntent().getStringExtra("recent_digest"))&&selectedFile==getIntent().getIntExtra("recent_index",-1)){
+                ArchiveRecent recent=ArchiveRecent.decode(getSharedPreferences("archive_recent",MODE_PRIVATE).getString("entries",""));
+                for(ArchiveRecent.Entry e:recent.entries())if(e.matches(activeArchiveId,descriptorId,selectedFile)){resume=e.position;break;}
+            }
+            lastSaved=resume;
             player.openTorrent(TorrentDataSource.source(Uri.parse("kinolite-torrent://session/"+session),TorrentNative.reader(session,size)),resume);
             ui.removeCallbacks(saveTick);ui.postDelayed(saveTick,SAVE_INTERVAL_MS);
         }catch(RuntimeException e){fail("Не удалось запустить плеер.");}
