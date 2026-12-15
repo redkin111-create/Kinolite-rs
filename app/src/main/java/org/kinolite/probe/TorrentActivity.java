@@ -45,6 +45,7 @@ public final class TorrentActivity extends Activity {
     private long lastSaved=-1;
     private static final long SAVE_INTERVAL_MS=30000L;
     private SinglePlayer player;
+    private VodOptions options;private TextView playbackStatus;
     private PlayerView surface;
     private LinearLayout panel,top;
     private TextView status,title;
@@ -58,6 +59,8 @@ public final class TorrentActivity extends Activity {
         surface=new PlayerView(this);surface.setUseController(true);surface.setControllerShowTimeoutMs(4000);
         surface.setFocusable(true);surface.setFocusableInTouchMode(true);surface.setVisibility(View.GONE);
         root.addView(surface,new FrameLayout.LayoutParams(-1,-1));
+        options=new VodOptions(this,surface,()->player);
+        playbackStatus=TvUi.label(this,"Подключение…",16,Color.WHITE);playbackStatus.setGravity(Gravity.CENTER);playbackStatus.setPadding(dp(14),dp(10),dp(14),dp(10));playbackStatus.setBackground(TvUi.shape(this,0xe5232c35,Color.TRANSPARENT));playbackStatus.setVisibility(View.GONE);root.addView(playbackStatus,new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER));
         panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setGravity(Gravity.CENTER);
         panel.setPadding(dp(20),dp(12),dp(20),dp(12));panel.setBackgroundColor(TvUi.BG);
         TextView heading=TvUi.label(this,"Торрент-воспроизведение",22,TvUi.ACCENT);heading.setGravity(Gravity.CENTER);panel.addView(heading);
@@ -71,8 +74,9 @@ public final class TorrentActivity extends Activity {
         top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);top.setBackgroundColor(0xe611171d);top.setPadding(dp(10),0,dp(10),0);
         title=TvUi.label(this,"Торрент",16,Color.WHITE);title.setSingleLine(true);title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         top.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        Button settings=TvUi.button(this,"Настройки");settings.setOnClickListener(v->options.open());top.addView(settings,new LinearLayout.LayoutParams(dp(116),dp(42)));
         Button close=TvUi.button(this,"Остановить");close.setOnClickListener(v->finish());top.addView(close,new LinearLayout.LayoutParams(dp(124),dp(42)));
-        root.addView(top,new FrameLayout.LayoutParams(-1,dp(48),Gravity.TOP));top.setVisibility(View.GONE);
+        root.addView(top,new FrameLayout.LayoutParams(-1,dp(48),Gravity.TOP));SafeInsets.apply(top);top.setVisibility(View.GONE);
         surface.setControllerVisibilityListener((PlayerView.ControllerVisibilityListener)v->{if(playing)top.setVisibility(v);});
         setContentView(root);pick.requestFocus();
         launchConsumed=state!=null;
@@ -217,14 +221,16 @@ public final class TorrentActivity extends Activity {
         }else getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
     }
     private void startPlayer(long size){
-        playing=true;panel.setVisibility(View.GONE);surface.setVisibility(View.VISIBLE);top.setVisibility(View.VISIBLE);immersive();surface.requestFocus();
+        playing=true;panel.setVisibility(View.GONE);surface.setVisibility(View.VISIBLE);top.setVisibility(View.VISIBLE);playbackStatus.setText("Подготовка видео…");playbackStatus.setVisibility(View.VISIBLE);immersive();surface.requestFocus();
         try{
             final int playbackGeneration=generation;
             player=new SinglePlayer(this,surface,new SinglePlayer.Events(){
                 public void status(String msg){
                     if(msg.startsWith("Ошибка"))ui.post(()->{if(playing&&generation==playbackGeneration)fail("Не удалось воспроизвести видео. Проверьте раздающих и формат файла.");});
-                    else if(msg.startsWith("Первый кадр"))top.setVisibility(View.GONE);
+                    else if(msg.startsWith("Первый кадр")){playbackStatus.setVisibility(View.GONE);}
+                    else{playbackStatus.setText(msg);playbackStatus.setVisibility(View.VISIBLE);}
                 }
+                public void state(int state,boolean isPlaying){if(generation!=playbackGeneration||!playing)return;if(state==androidx.media3.common.Player.STATE_BUFFERING){playbackStatus.setText("Буферизация…");playbackStatus.setVisibility(View.VISIBLE);}else if(state==androidx.media3.common.Player.STATE_READY&&player!=null&&player.hasRenderedFrame())playbackStatus.setVisibility(View.GONE);}
                 public void ended(){if(generation!=playbackGeneration||!playing)return;ended=true;try{saveProgress();}catch(RuntimeException ignored){}ui.post(()->{if(playing&&generation==playbackGeneration)fail("Просмотр завершён. Сеанс остановлен.");});}
             });
             long resume=history().get(descriptorId,fileKey);
@@ -233,12 +239,14 @@ public final class TorrentActivity extends Activity {
                 for(ArchiveRecent.Entry e:recent.entries())if(e.matches(activeArchiveId,descriptorId,selectedFile)){resume=e.position;break;}
             }
             lastSaved=resume;
+            options.apply();
             player.openTorrent(TorrentDataSource.source(Uri.parse("kinolite-torrent://session/"+session),TorrentNative.reader(session,size)),resume);
             ui.removeCallbacks(saveTick);ui.postDelayed(saveTick,SAVE_INTERVAL_MS);
         }catch(RuntimeException e){fail("Не удалось запустить плеер.");}
     }
     private void stop(){
         ui.removeCallbacks(poll);ui.removeCallbacks(saveTick);++generation;
+        if(options!=null)options.close();
         // Save before releasing the player, but a storage failure must never block session cleanup.
         try{saveProgress();}catch(RuntimeException ignored){}
         if(input!=null){input.cancel(true);input=null;}
@@ -251,7 +259,7 @@ public final class TorrentActivity extends Activity {
         descriptorId=null;fileKey=null;lastSaved=-1;ended=false;activeArchiveId=null;selectedFile=-1;
     }
     private void fail(String msg){
-        stop();surface.setVisibility(View.GONE);top.setVisibility(View.GONE);panel.setVisibility(View.VISIBLE);
+        stop();surface.setVisibility(View.GONE);top.setVisibility(View.GONE);playbackStatus.setVisibility(View.GONE);panel.setVisibility(View.VISIBLE);
         if(Build.VERSION.SDK_INT>=30){
             getWindow().setDecorFitsSystemWindows(true);WindowInsetsController c=getWindow().getInsetsController();if(c!=null)c.show(WindowInsets.Type.systemBars());
         }else getWindow().getDecorView().setSystemUiVisibility(0);

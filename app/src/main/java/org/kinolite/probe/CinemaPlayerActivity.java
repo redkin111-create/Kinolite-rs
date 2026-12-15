@@ -18,7 +18,7 @@ import androidx.media3.ui.PlayerView;
 
 @androidx.annotation.OptIn(markerClass=androidx.media3.common.util.UnstableApi.class)
 public final class CinemaPlayerActivity extends Activity {
-    private SinglePlayer player;private PlayerView view;private TextView status;private LinearLayout top;
+    private SinglePlayer player;private VodOptions options;private PlayerView view;private TextView status;private LinearLayout top;
     private String id,title,url,credit;private long resume;
     @Override public void onCreate(Bundle state){
         super.onCreate(state);id=getIntent().getStringExtra("id");title=getIntent().getStringExtra("title");
@@ -30,11 +30,12 @@ public final class CinemaPlayerActivity extends Activity {
         if(Build.VERSION.SDK_INT>=30)getWindow().setDecorFitsSystemWindows(false);
         FrameLayout root=new FrameLayout(this);root.setBackgroundColor(Color.BLACK);
         view=new PlayerView(this);view.setUseController(true);view.setControllerShowTimeoutMs(4000);view.setFocusable(true);view.setFocusableInTouchMode(true);
-        root.addView(view,new FrameLayout.LayoutParams(-1,-1));
+        root.addView(view,new FrameLayout.LayoutParams(-1,-1));options=new VodOptions(this,view,()->player);
         top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);top.setBackgroundColor(0xe611171d);top.setPadding(TvUi.dp(this,10),0,TvUi.dp(this,10),0);
         TextView name=TvUi.label(this,title==null?"Кино":title,17,Color.WHITE);name.setSingleLine(true);name.setEllipsize(android.text.TextUtils.TruncateAt.END);top.addView(name,new LinearLayout.LayoutParams(0,-2,1));
         android.widget.Button source=TvUi.button(this,"Источник");source.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Автор и лицензия").setMessage(credit).setPositiveButton("Закрыть",null).show());
         top.addView(source,new LinearLayout.LayoutParams(TvUi.dp(this,100),TvUi.dp(this,40)));
+        android.widget.Button settings=TvUi.button(this,"Настройки");settings.setOnClickListener(v->options.open());top.addView(settings,new LinearLayout.LayoutParams(TvUi.dp(this,116),TvUi.dp(this,40)));
         android.widget.Button back=TvUi.button(this,"Назад");back.setOnClickListener(v->finish());top.addView(back,new LinearLayout.LayoutParams(TvUi.dp(this,82),TvUi.dp(this,40)));
         root.addView(top,new FrameLayout.LayoutParams(-1,TvUi.dp(this,44),Gravity.TOP));
         status=TvUi.label(this,"Подключение…",16,Color.WHITE);status.setGravity(Gravity.CENTER);
@@ -56,10 +57,11 @@ public final class CinemaPlayerActivity extends Activity {
                 public void status(String message){if(message.startsWith("Первый кадр"))status.setVisibility(View.GONE);else{status.setText(message);status.setVisibility(View.VISIBLE);}}
                 public void ended(){save(0);status.setText("Просмотр завершён");status.setVisibility(View.VISIBLE);}
             });
+            options.apply();
             player.open(new MediaItem.Builder().setMediaId(id).setUri(url).build(),resume);
         }catch(RuntimeException e){status.setText("Не удалось открыть видео");status.setVisibility(View.VISIBLE);}
     }
-    private void release(){if(player!=null){SinglePlayer old=player;player=null;resume=old.position();save(resume);old.close();}}
+    private void release(){if(options!=null)options.close();if(player!=null){SinglePlayer old=player;player=null;resume=old.position();save(resume);old.close();}}
     @Override protected void onPause(){try{release();}finally{super.onPause();}}
     @Override protected void onStop(){try{release();}finally{super.onStop();}}
     @Override protected void onSaveInstanceState(Bundle out){out.putLong("resume",player==null?resume:player.position());super.onSaveInstanceState(out);}
