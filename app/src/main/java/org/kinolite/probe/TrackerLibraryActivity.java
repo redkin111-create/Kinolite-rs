@@ -307,6 +307,7 @@ public final class TrackerLibraryActivity extends Activity {
     }
     private void details(TrackerLibrary.Work work){
         MovieMetadata.Entry m=metadata.get(work.first.key());TrackerLibrary.Release a=archive(work);
+        String slot=SavedTorrentKey.slot(work.first.key());boolean linked=SavedDescriptor.exists(this,slot);
         ScrollView scroll=new ScrollView(this);LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.HORIZONTAL);body.setPadding(dp(16),dp(8),dp(16),dp(8));
         FrameLayout cover=new FrameLayout(this);cover.setBackground(TvUi.shape(this,TvUi.SURFACE,Color.TRANSPARENT));cover.setClipToOutline(true);
         TextView fallback=TvUi.label(this,work.first.title,18,TvUi.MUTED);fallback.setGravity(Gravity.CENTER);fallback.setMaxLines(5);fallback.setPadding(dp(8),dp(8),dp(8),dp(8));cover.addView(fallback,new FrameLayout.LayoutParams(-1,-1));
@@ -315,13 +316,18 @@ public final class TrackerLibraryActivity extends Activity {
         LinearLayout info=new LinearLayout(this);info.setOrientation(LinearLayout.VERTICAL);info.setPadding(dp(14),0,0,0);
         TextView name=TvUi.label(this,work.first.title,22,Color.WHITE);name.setTypeface(Typeface.DEFAULT,Typeface.BOLD);info.addView(name);
         TextView facts=TvUi.label(this,(work.first.year.isEmpty()?"":work.first.year+"  /  ")+(work.first.series?"Сериал":"Фильм")+"  /  "+work.sources(),14,TvUi.MUTED);info.addView(facts);
-        TextView availability=TvUi.label(this,a!=null?"Открытая раздача: источник проверяется перед запуском.":"Сведения каталога. Возможность просмотра не подтверждена.",14,TvUi.MUTED);availability.setPadding(0,dp(8),0,dp(6));info.addView(availability);
+        TextView availability=TvUi.label(this,linked?"Есть ваш сохранённый источник.":a!=null?"Открытая раздача: источник проверяется перед запуском.":"Сведения каталога. Возможность просмотра не подтверждена.",14,TvUi.MUTED);availability.setPadding(0,dp(8),0,dp(6));info.addView(availability);
         TextView description=TvUi.label(this,m==null||m.overview.isEmpty()?"Описание пока отсутствует.":m.overview+"\n\nДанные: TMDB",15,Color.WHITE);info.addView(description);
         body.addView(info,new LinearLayout.LayoutParams(0,-2,1));scroll.addView(body);
         AlertDialog d=new AlertDialog.Builder(this).setView(scroll)
-            .setPositiveButton(a!=null?"Смотреть":"Варианты",(dialog,w)->{if(a!=null)startActivity(new Intent(this,TorrentActivity.class).putExtra("archive_id",a.id));else variants(work);})
+            .setPositiveButton(linked||a!=null?"Смотреть":"Варианты",(dialog,w)->{if(linked)startActivity(new Intent(this,TorrentActivity.class).putExtra("saved_torrent_key",slot).putExtra("saved_torrent_play",true));else if(a!=null)startActivity(new Intent(this,TorrentActivity.class).putExtra("archive_id",a.id));else variants(work);})
             .setNeutralButton(favorites.contains(work.first.key())?"Убрать":"В избранное",(dialog,w)->toggle(work))
             .setNegativeButton("Назад",null).create();
+        if(slot!=null){
+            Button own=TvUi.button(this,linked?"Управлять своим источником":"Привязать свой .torrent");
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(42));lp.setMargins(0,dp(10),0,0);info.addView(own,lp);
+            own.setOnClickListener(v->{d.dismiss();startActivity(new Intent(this,TorrentActivity.class).putExtra("saved_torrent_key",slot));});
+        }
         if(a==null){
             Button searchOpen=TvUi.button(this,"Найти открытое видео");
             LinearLayout.LayoutParams action=new LinearLayout.LayoutParams(-1,dp(42));action.setMargins(0,dp(10),0,0);info.addView(searchOpen,action);

@@ -36,6 +36,10 @@ final class PlaylistStore {
         this.alias=alias;file=new AtomicFile(new File(context.getNoBackupFilesDir(),filename));
     }
     static PlaylistStore guide(Context context){return new PlaylistStore(context,"xmltv-source.v1","kinolite.xmltv.source.v1");}
+    static PlaylistStore torrent(Context context,String slot){
+        if(!SavedTorrentKey.valid(slot))throw new IllegalArgumentException("slot");
+        return new PlaylistStore(context,"saved-torrents/"+slot+".bin","kinolite.torrent."+slot);
+    }
     private SecretKey key(boolean create) throws GeneralSecurityException,IOException {
         KeyStore keys=KeyStore.getInstance("AndroidKeyStore"); keys.load(null);
         java.security.Key existing=keys.getKey(alias,null);

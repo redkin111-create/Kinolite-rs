@@ -32,7 +32,7 @@ import org.json.JSONObject;
 /** Explicit foreground-only torrent playback; never starts a download on launch. */
 @androidx.annotation.OptIn(markerClass=androidx.media3.common.util.UnstableApi.class)
 public final class TorrentActivity extends Activity {
-    private static final int PICK=720,PICK_ARCHIVE=721,MAX_META=1024*1024;
+    private static final int PICK=720,PICK_ARCHIVE=721,PICK_LINK=722,MAX_META=1024*1024;
     private static final long MAX_SIZE=2L*1024*1024*1024;
     private final Handler ui=new Handler(Looper.getMainLooper());
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
@@ -47,7 +47,7 @@ public final class TorrentActivity extends Activity {
     private Runnable pendingSwitch,deferredInput;
     private AlertDialog nextDialog;
     private String nativeDetail="";
-    private String descriptorId,historyId,fileKey,activeArchiveId;
+    private String descriptorId,historyId,fileKey,activeArchiveId,linkedSlot;
     private int selectedFile=-1;
     private long lastSaved=-1;
     private static final long SAVE_INTERVAL_MS=30000L;
@@ -56,7 +56,7 @@ public final class TorrentActivity extends Activity {
     private PlayerView surface;
     private LinearLayout panel,top;
     private TextView status,title;
-    private Button pick,catalog,magnetButton,cancelLoad;
+    private Button pick,catalog,magnetButton,cancelLoad,linkedButton;
     private AlertDialog choice;
     private final Runnable poll=new Runnable(){public void run(){pollStatus();}};
     private final Runnable saveTick=new Runnable(){public void run(){if(active&&playing&&player!=null){try{saveProgress();}catch(RuntimeException ignored){}ui.postDelayed(this,SAVE_INTERVAL_MS);}}};
@@ -74,6 +74,12 @@ public final class TorrentActivity extends Activity {
         status=TvUi.label(this,"Выберите .torrent с видео, которое вы вправе распространять.\nДо 2 ГиБ на видео; большие сезоны — выбор отдельного файла. BitTorrent может отдавать фрагменты другим участникам.",15,Color.WHITE);
         status.setGravity(Gravity.CENTER);status.setPadding(0,dp(10),0,dp(10));panel.addView(status,new LinearLayout.LayoutParams(-1,-2));
         pick=TvUi.button(this,"Открыть .torrent");pick.setOnClickListener(v->chooseDescriptor());panel.addView(pick,new LinearLayout.LayoutParams(dp(220),dp(48)));
+        linkedSlot=getIntent().getStringExtra("saved_torrent_key");
+        if(!SavedTorrentKey.valid(linkedSlot))linkedSlot=null;
+        if(linkedSlot!=null){
+            linkedButton=TvUi.button(this,"Мой источник");linkedButton.setOnClickListener(v->linkedMenu());
+            panel.addView(linkedButton,new LinearLayout.LayoutParams(dp(220),dp(44)));
+        }
         catalog=TvUi.button(this,"Поиск раздач");catalog.setOnClickListener(v->{if(session==0&&input==null&&!switching)startActivityForResult(new Intent(this,TorrentCatalogActivity.class),PICK_ARCHIVE);});
         panel.addView(catalog,new LinearLayout.LayoutParams(dp(220),dp(44)));
         magnetButton=TvUi.button(this,"Открыть magnet");magnetButton.setOnClickListener(v->chooseMagnet());
@@ -101,6 +107,39 @@ public final class TorrentActivity extends Activity {
             .setNegativeButton("Отмена",null).setPositiveButton("Смотреть",(d,w)->readDescriptor(()->ArchiveTorrentIndex.descriptor(id),"Проверка открытой лицензии и загрузка .torrent…",id)).show();
     }
     private int dp(int value){return TvUi.dp(this,value);}
+    private void linkedMenu(){
+        if(!active||linkedSlot==null||session!=0||input!=null||switching)return;
+        boolean present=SavedDescriptor.exists(this,linkedSlot);
+        String[] choices=present?new String[]{"Смотреть сохранённый .torrent","Заменить файл","Удалить связь"}:new String[]{"Привязать свой .torrent"};
+        new AlertDialog.Builder(this).setTitle("Мой разрешённый источник").setItems(choices,(d,i)->{
+            if(present&&i==0){confirmLinked();return;}
+            if(present&&i==2){
+                new AlertDialog.Builder(this).setTitle("Удалить сохранённый файл?")
+                    .setMessage("Удаляется только локальная связь с карточкой. Исходный файл пользователя не изменяется.")
+                    .setNegativeButton("Отмена",null).setPositiveButton("Удалить",(a,b)->{
+                        final int token=++generation;setSourceEnabled(false);status.setText("Удаление…");
+                        input=worker.submit(()->{boolean ok=false;try{SavedDescriptor.clear(this,linkedSlot);ok=true;}catch(Exception ignored){}
+                            final boolean success=ok;runOnUiThread(()->{
+                                if(token!=generation||!active||isDestroyed())return;input=null;setSourceEnabled(true);
+                                status.setText(success?"Связь удалена.":"Не удалось удалить сохранённый файл.");
+                            });
+                        });
+                    }).show();return;
+            }
+            new AlertDialog.Builder(this).setTitle("Привязать разрешённый .torrent")
+                .setMessage("Файл до 1 МиБ будет сохранён зашифрованным в приложении и связан с этой карточкой. До 24 карточек. Содержимое должно соответствовать выбранному произведению; приложение не подтверждает это автоматически. Вы должны иметь право использовать и распространять материал. После выбора начнётся P2P-сеанс, участники могут видеть ваш IP.")
+                .setNegativeButton("Отмена",null).setPositiveButton("Выбрать файл",(a,b)->{
+                    try{startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),PICK_LINK);}
+                    catch(android.content.ActivityNotFoundException e){status.setText("Нет системного выбора файлов.");}
+                }).show();
+        }).setNegativeButton("Назад",null).show();
+    }
+    private void confirmLinked(){
+        if(!active||linkedSlot==null||session!=0||input!=null||switching)return;
+        new AlertDialog.Builder(this).setTitle("Смотреть сохранённый источник?")
+            .setMessage("Будет открыт ранее выбранный вами .torrent. BitTorrent может отдавать фрагменты другим участникам; они могут видеть ваш IP. Используйте только разрешённые материалы.")
+            .setNegativeButton("Отмена",null).setPositiveButton("Смотреть",(d,w)->readDescriptor(()->SavedDescriptor.load(this,linkedSlot),"Проверка сохранённого файла…",null)).show();
+    }
     private void chooseDescriptor(){
         if(session!=0||input!=null||switching)return;
         new AlertDialog.Builder(this).setTitle("Потоковый просмотр")
@@ -117,9 +156,14 @@ public final class TorrentActivity extends Activity {
         if(request==PICK_ARCHIVE){
             String id=data.getStringExtra("archive_id");if(ArchiveTorrentIndex.idValid(id))acceptInput(()->readDescriptor(()->ArchiveTorrentIndex.descriptor(id),"Проверка источника и загрузка .torrent…",id));return;
         }
-        if(request!=PICK||data.getData()==null)return;
+        if((request!=PICK&&request!=PICK_LINK)||data.getData()==null)return;
         Uri uri=data.getData();if(!"content".equals(uri.getScheme()))return;
-        acceptInput(()->readDescriptor(()->{try(InputStream in=getContentResolver().openInputStream(uri)){return PlaylistInput.read(in,MAX_META,0);}},"Чтение файла…",null));
+        if(request==PICK_LINK&&linkedSlot==null)return;
+        acceptInput(()->readDescriptor(()->{
+            byte[] bytes;try(InputStream in=getContentResolver().openInputStream(uri)){bytes=PlaylistInput.read(in,MAX_META,0);}
+            if(request==PICK_LINK)SavedDescriptor.save(this,linkedSlot,bytes);
+            return bytes;
+        },request==PICK_LINK?"Сохранение разрешённого файла…":"Чтение файла…",null));
     }
     private void chooseDescriptorUrl(){
         if(!active||session!=0||input!=null||switching)return;
@@ -165,7 +209,7 @@ public final class TorrentActivity extends Activity {
         ui.post(poll);
     }
     private void setSourceEnabled(boolean enabled){
-        pick.setEnabled(enabled);catalog.setEnabled(enabled);magnetButton.setEnabled(enabled);
+        pick.setEnabled(enabled);catalog.setEnabled(enabled);magnetButton.setEnabled(enabled);if(linkedButton!=null)linkedButton.setEnabled(enabled);
         cancelLoad.setVisibility(enabled?View.GONE:View.VISIBLE);
         if(!enabled)cancelLoad.requestFocus();
     }
@@ -434,7 +478,9 @@ public final class TorrentActivity extends Activity {
         Runnable action=deferredInput;deferredInput=null;if(action!=null){launchConsumed=true;action.run();}
         if(!launchConsumed){
             launchConsumed=true;String id=getIntent().getStringExtra("archive_id"),q=getIntent().getStringExtra("archive_query");
-            if(ArchiveTorrentIndex.idValid(id))ui.post(()->confirmArchive(id));
+            if(linkedSlot!=null&&getIntent().getBooleanExtra("saved_torrent_play",false))ui.post(()->confirmLinked());
+            else if(linkedSlot!=null)ui.post(()->linkedMenu());
+            else if(ArchiveTorrentIndex.idValid(id))ui.post(()->confirmArchive(id));
             else if(q!=null&&!q.isEmpty())ui.post(()->{if(active&&!isFinishing())startActivityForResult(new Intent(this,TorrentCatalogActivity.class).putExtra("query",q.substring(0,Math.min(128,q.length()))),PICK_ARCHIVE);});
         }
     }
