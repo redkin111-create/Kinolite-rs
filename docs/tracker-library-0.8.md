@@ -12,3 +12,6 @@ Next acceptance: offline fixtures for both adapters (malformed HTML, login pages
 
 ## Visual and playable open-catalogue pass
 Native grid now uses large poster slots, exact TMDB title/year match (optional user token in memory), bounded background requests, favorite filter and stable focus. Internet Archive open-license film entries can start the native engine from the card after consent and metadata revalidation. Manual files remain. No claim that Rutor/RuTracker listings are verified playable. Direct tracker descriptor auth/rights, native magnet, rolling cache and series metadata mapping remain explicit blockers; physical device and live sources not verified. Build authorized, isolated acceptance only.
+
+## Правило дальнейшей работы (15.12.2026)
+CI 49393648890 завершился успешно. Дальнейшие промежуточные сборки запрещены владельцем. Актуальный приоритетный чек-лист и условия единственной следующей сборки — в корневом PLAN.md. Только новое явное разрешение владельца может снять запрет на запуск CI/APK. Физическая приёмка и live-проверки остаются открытыми.
