@@ -7,6 +7,8 @@ pub mod vod;
 mod android_bridge;
 #[cfg(any(target_os = "android", feature = "torrent-host-test"))]
 pub mod torrent_android;
+#[cfg(any(test,target_os = "android",feature = "torrent-host-test"))]
+mod torrent_storage;
 mod catalog_wire;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Access { Unknown, Denied, Granted }

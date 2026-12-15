@@ -71,7 +71,7 @@ public final class TorrentActivity extends Activity {
         panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setGravity(Gravity.CENTER);
         panel.setPadding(dp(20),dp(12),dp(20),dp(12));panel.setBackgroundColor(TvUi.BG);
         TextView heading=TvUi.label(this,"Торрент-воспроизведение",22,TvUi.ACCENT);heading.setGravity(Gravity.CENTER);panel.addView(heading);
-        status=TvUi.label(this,"Выберите .torrent с видео, которое вы вправе распространять.\nДо 2 ГиБ на раздачу. BitTorrent может отдавать фрагменты другим участникам.",15,Color.WHITE);
+        status=TvUi.label(this,"Выберите .torrent с видео, которое вы вправе распространять.\nДо 2 ГиБ на видео; большие сезоны — выбор отдельного файла. BitTorrent может отдавать фрагменты другим участникам.",15,Color.WHITE);
         status.setGravity(Gravity.CENTER);status.setPadding(0,dp(10),0,dp(10));panel.addView(status,new LinearLayout.LayoutParams(-1,-2));
         pick=TvUi.button(this,"Открыть .torrent");pick.setOnClickListener(v->chooseDescriptor());panel.addView(pick,new LinearLayout.LayoutParams(dp(220),dp(48)));
         catalog=TvUi.button(this,"Поиск раздач");catalog.setOnClickListener(v->{if(session==0&&input==null&&!switching)startActivityForResult(new Intent(this,TorrentCatalogActivity.class),PICK_ARCHIVE);});
@@ -96,7 +96,7 @@ public final class TorrentActivity extends Activity {
     private void confirmArchive(String id){
         if(!active||isFinishing()||session!=0||input!=null)return;
         new AlertDialog.Builder(this).setTitle("Смотреть через торрент")
-            .setMessage("Лицензия будет повторно проверена. BitTorrent может передавать фрагменты другим участникам; они могут видеть ваш IP. До 2 ГиБ на раздачу.")
+            .setMessage("Лицензия будет повторно проверена. BitTorrent может передавать фрагменты другим участникам; они могут видеть ваш IP. До 2 ГиБ на видео; большие сезоны — выбор отдельного файла.")
             .setNegativeButton("Отмена",null).setPositiveButton("Смотреть",(d,w)->readDescriptor(()->ArchiveTorrentIndex.descriptor(id),"Проверка открытой лицензии и загрузка .torrent…",id)).show();
     }
     private int dp(int value){return TvUi.dp(this,value);}
@@ -127,7 +127,7 @@ public final class TorrentActivity extends Activity {
         uri.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(MagnetInput.MAX_LENGTH)});
         uri.setHint("magnet:?xt=urn:btih:…");
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Открыть разрешённую magnet-ссылку")
-            .setMessage("BitTorrent v1 с HTTPS/UDP-трекером. Только материалы, которые вы вправе распространять. Пиры видят ваш IP; приложение может отдавать фрагменты. Лимит раздачи 2 ГиБ. Экспериментальный режим.")
+            .setMessage("BitTorrent v1 с HTTPS/UDP-трекером. Только материалы, которые вы вправе распространять. Пиры видят ваш IP; приложение может отдавать фрагменты. Лимит одного видео 2 ГиБ. Экспериментальный режим.")
             .setView(uri).setNegativeButton("Отмена",null).setPositiveButton("Открыть",null).create();
         dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             MagnetInput parsed;
@@ -226,7 +226,8 @@ public final class TorrentActivity extends Activity {
             }else if("error".equals(state)||"stopped".equals(state)){
                 String message;
                 switch(data.optString("code")){
-                    case "too_large":message="Раздача превышает 2 ГиБ.";break;
+                    case "too_large":message="Видеофайлы превышают лимит 2 ГиБ.";break;
+                    case "layout_too_large":message="Общий размер раздачи превышает 32 ГиБ.";break;
                     case "disk":message="Недостаточно свободного места для видео.";break;
                     case "metadata_limit":message="Метаданные раздачи превышают лимит.";break;
                     case "no_video":message="В раздаче нет поддерживаемого видео.";break;

@@ -9,7 +9,8 @@ use tokio::{io::{AsyncReadExt,AsyncSeekExt},sync::mpsc as async_mpsc,time::{slee
 
 const MAX_META:usize=1024*1024;
 const MAX_MAGNET:usize=8192;
-const MAX_TOTAL:u64=2*1024*1024*1024;
+use crate::torrent_storage::{CompactFactory,Envelope,MAX_FILE,MAX_LAYOUT,MIN_PIECE,MAX_PIECE,MAX_PIECES};
+use librqbit::storage::StorageFactoryExt;
 const MARGIN:u64=256*1024*1024;
 const CHUNK:usize=64*1024;
 const WAIT:Duration=Duration::from_secs(12);
@@ -109,23 +110,33 @@ async fn serve(c:&Control,rx:&mut async_mpsc::Receiver<Command>,source:Source,se
     if list.torrent_bytes.is_empty()||list.torrent_bytes.len()>MAX_META{bail!("metadata limit")}
     let meta=list.torrent_bytes.clone();
     let initial_peers=if let Some(peer)=fixture_peer{Some(vec![peer])}else if magnet{Some(list.seen_peers.iter().copied().take(64).collect())}else{None};
-    let mut total=0u64;let mut files=Vec::new();let mut count=0usize;
+    let piece=list.info.lengths().default_piece_length() as u64;
+    if !(MIN_PIECE..=MAX_PIECE).contains(&piece)||!piece.is_power_of_two()||list.info.lengths().total_pieces() as u64>MAX_PIECES{bail!("unsupported layout")}
+    let mut total=0u64;let mut files=Vec::new();let mut count=0usize;let mut large_video=false;
     for (i,f) in list.info.iter_file_details().enumerate(){
         count+=1;
         if count>128||f.symlink_path.is_some(){bail!("unsupported layout")}
-        total=total.checked_add(f.len).context("size")?;
-        if total>MAX_TOTAL{bail!("torrent exceeds 2 GiB")}
+        let offset=total;total=total.checked_add(f.len).context("size")?;
+        if total>MAX_LAYOUT{bail!("torrent layout exceeds 32 GiB")}
         let components=f.filename.to_vec();
         if components.is_empty()||components.iter().any(|s|s.is_empty()||s=="."||s==".."||s.contains('/')||s.contains('\\')||s.contains(':')||s.chars().any(char::is_control)){bail!("unsafe path")}
         let name=f.filename.to_string();
         let lower=name.to_ascii_lowercase();
         if f.len>1&&name.len()<=1024&&[".mp4",".mkv",".webm",".ts"].iter().any(|ext|lower.ends_with(*ext)){
-            files.push((i,f.len,name));
+            if f.len<=MAX_FILE{files.push((i,f.len,name,offset));}else{large_video=true;}
         }
     }
-    if files.is_empty(){bail!("no video files")}
-    if fs2::available_space(dir)?<total.saturating_add(MARGIN){bail!("insufficient disk space")}
-    c.status(json!({"state":"choose","total":total,"files":files.iter().map(|(i,len,name)|json!({"index":i,"size":len,"name":name})).collect::<Vec<_>>()}));
+    if files.is_empty(){if large_video{bail!("video exceeds 2 GiB")}else{bail!("no video files")}}
+    // Use the ordinary filesystem backend for the previously accepted <=2 GiB layout.
+    // Large seasons get one compact cache of the selected file's complete piece envelope.
+    let compact=total>MAX_FILE;
+    let available=fs2::available_space(dir)?;
+    files.retain(|(_,len,_,offset)|{
+        let budget=if compact{Envelope::new(*offset,*len,total,piece).ok().map(|e|e.size())}else{Some(total)};
+        budget.is_some_and(|size|available>=size.saturating_add(MARGIN))
+    });
+    if files.is_empty(){bail!("insufficient disk space")}
+    c.status(json!({"state":"choose","total":total,"compact":compact,"files":files.iter().map(|(i,len,name,_)|json!({"index":i,"size":len,"name":name})).collect::<Vec<_>>()}));
     let selection_deadline=tokio::time::Instant::now()+Duration::from_secs(180);
     let selected=loop{
         match tokio::time::timeout_at(selection_deadline,command(c,rx)).await.context("selection timeout")?{
@@ -134,11 +145,15 @@ async fn serve(c:&Control,rx:&mut async_mpsc::Receiver<Command>,source:Source,se
             None=>return Ok(()),
         }
     };
-    let (_,size,_)=files.iter().find(|(i,_,_)|*i==selected).context("invalid selection")?;
+    let (_,size,_,offset)=files.iter().find(|(i,_,_,_)|*i==selected).context("invalid selection")?;
     let size=*size;
+    let envelope=Envelope::new(*offset,size,total,piece)?;
+    let budget=if compact{envelope.size()}else{total};
+    if fs2::available_space(dir)?<budget.saturating_add(MARGIN){bail!("insufficient disk space")}
+    let storage_factory=if compact{Some(CompactFactory{path:dir.join("selected-cache.bin"),selected,expected:envelope}.boxed())}else{None};
     c.status(json!({"state":"connecting"}));
     let response=bounded(c,session.add_torrent(AddTorrent::from_bytes(meta),Some(AddTorrentOptions{
-        only_files:Some(vec![selected]),peer_limit:Some(12),initial_peers,..Default::default()
+        only_files:Some(vec![selected]),peer_limit:Some(12),initial_peers,storage_factory,..Default::default()
     }))).await??;
     let handle=response.into_handle().context("missing handle")?;
     bounded(c,handle.wait_until_initialized()).await??;
@@ -217,7 +232,7 @@ fn start(source:Source,root:PathBuf,fixture_peer:Option<SocketAddr>)->Result<u64
             Ok(Err(e))=>{
                 // Only expose controlled messages, never tracker addresses or paths.
                 let message=match e.to_string().as_str(){
-                    "torrent exceeds 2 GiB"=>"too_large","insufficient disk space"=>"disk",
+                    "torrent layout exceeds 32 GiB"=>"layout_too_large","video exceeds 2 GiB"=>"too_large","insufficient disk space"=>"disk",
                     "metadata limit"=>"metadata_limit","no video files"=>"no_video","timeout"|"selection timeout"=>"timeout","unsafe path"|"unsupported layout"=>"invalid_layout",
                     _=>"torrent_error",
                 };
