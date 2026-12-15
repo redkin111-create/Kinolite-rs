@@ -55,6 +55,14 @@ jobs:
       - run: python3 -m unittest discover -s tools -p test_prepare_rqbit.py
       - run: python3 tools/prepare_rqbit.py
       - run: cargo +stable test --manifest-path core/Cargo.toml --features torrent-host-test
+  java-policy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
       - name: Verify bundled IPTV assets
         run: python3 tools/check_bundled_sources.py
       - name: Host Java policy checks
