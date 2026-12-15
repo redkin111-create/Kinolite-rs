@@ -221,15 +221,16 @@ public final class TorrentActivity extends Activity {
         if(!active||isFinishing()||isDestroyed()||session!=0||input!=null||switching)return;
         int token=++generation;setSourceEnabled(false);status.setText(message);
         input=worker.submit(()->{
-            byte[] bytes=null;
-            try{bytes=source.read();}catch(Exception ignored){}
-            byte[] descriptor=bytes;
+            byte[] bytes=null;boolean full=false;
+            try{bytes=source.read();}catch(SavedDescriptor.Full e){full=true;}catch(Exception ignored){}
+            final boolean savedLimit=full;byte[] descriptor=bytes;
             String identity=TorrentResume.identity(descriptor);
             String infoHash=TorrentIdentity.infoHash(descriptor);
             runOnUiThread(()->{
                 if(token!=generation||isDestroyed()||isFinishing()||!active)return;
                 input=null;
-                if(identity==null){fail("Не удалось получить разрешённый .torrent. Проверьте источник. Максимум 1 МиБ.");return;}
+                if(savedLimit){fail("Достигнут лимит 24 сохранённых файлов. Удалите лишний источник в разделе «Мои файлы».");return;}
+                if(identity==null||infoHash==null){fail("Не удалось получить корректный разрешённый .torrent. Проверьте источник. Максимум 1 МиБ.");return;}
                 try{session=TorrentNative.begin(descriptor,new File(getCacheDir(),"torrent-v1").getAbsolutePath());}
                 catch(LinkageError|RuntimeException e){session=0;}
                 if(session<=0){fail("Движок недоступен или предыдущая сессия ещё очищается.");return;}

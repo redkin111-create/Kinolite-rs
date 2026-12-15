@@ -7,7 +7,11 @@ import java.security.GeneralSecurityException;
 final class SavedDescriptor {
     private SavedDescriptor(){}
     private static File dir(Context c){return new File(c.getNoBackupFilesDir(),"saved-torrents");}
-    static synchronized boolean exists(Context c,String slot){
+    static final class Full extends IOException {
+        Full(){super("saved descriptor limit");}
+    }
+    // A non-blocking-in-process existence hint; actual encrypted read is rechecked on the worker.
+    static boolean exists(Context c,String slot){
         return SavedTorrentKey.valid(slot)&&SavedTorrentKey.slots(dir(c).list()).contains(slot);
     }
     static synchronized byte[] load(Context c,String slot)throws IOException,GeneralSecurityException{
@@ -19,7 +23,8 @@ final class SavedDescriptor {
     static synchronized void save(Context c,String slot,byte[] bytes,String label)throws IOException,GeneralSecurityException{
         if(!SavedTorrentKey.valid(slot)||TorrentIdentity.infoHash(bytes)==null)throw new IOException("descriptor");
         File dir=dir(c);if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("directory");
-        String[] names=dir.list();if(names==null||!SavedTorrentKey.canSave(SavedTorrentKey.slots(names),slot))throw new IOException("saved descriptor limit");
+        String[] names=dir.list();if(names==null)throw new IOException("directory");
+        if(!SavedTorrentKey.canSave(SavedTorrentKey.slots(names),slot))throw new Full();
         if(Thread.currentThread().isInterrupted())throw new InterruptedIOException("cancelled");
         PlaylistStore.torrent(c,slot).save(new PlaylistStore.Source("",bytes,SavedTorrentKey.label(label)));
     }
