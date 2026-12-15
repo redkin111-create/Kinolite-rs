@@ -12,6 +12,8 @@
         <activity android:name=".SavedSourcesActivity" android:exported="false" android:screenOrientation="landscape"/>
         <activity android:name=".TorrentActivity" android:exported="false" android:screenOrientation="landscape"/>
         <activity android:name=".TrackerLibraryActivity" android:exported="false" android:screenOrientation="landscape"/>
+        <activity android:name=".RussianCinemaActivity" android:exported="false" android:screenOrientation="landscape"/>
+        <activity android:name=".PublisherPlayerActivity" android:exported="false" android:screenOrientation="landscape"/>
         <activity android:name=".MediaLibraryActivity" android:exported="false" android:screenOrientation="landscape"/>
         <activity android:name=".CinemaActivity" android:exported="false" android:screenOrientation="landscape"/>
         <activity android:name=".CinemaPlayerActivity" android:exported="false" android:screenOrientation="landscape"/>

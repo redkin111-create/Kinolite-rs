@@ -68,7 +68,7 @@ jobs:
       - name: Host Java policy checks
         run: |
           mkdir -p /tmp/kinolite-checks
-          javac --release 17 -d /tmp/kinolite-checks app/src/main/java/org/kinolite/probe/{PlaybackOrder,ResumeHistory,PlaylistInput,XmltvWindow,TorrentReadWindow,ChannelNavigation,TrackerLibrary,CatalogCache,CatalogRefresh,TorrentResume,TorrentFileOrder,ArchiveRecent,ReleaseFacts,GuideInput,MagnetInput,HomeShelf,VodPolicy,GenreTaste,TorrentIdentity,MetadataDisk,CatalogPaging,ChannelPins,EpisodeNext,EpisodeLayout,ReleaseRank,CatalogRetry,DescriptorHttp,SavedTorrentKey,MediaCatalogPolicy,MediaSeeds}.java tools/{PlaybackOrderTest,ResumeHistoryTest,PlaylistInputTest,XmltvWindowTest,TorrentReadWindowTest,ChannelNavigationTest,TrackerLibraryTest,CatalogCacheTest,CatalogRefreshTest,TorrentResumeTest,TorrentFileOrderTest,ArchiveRecentTest,ReleaseFactsTest,GuideInputTest,MagnetInputTest,HomeShelfTest,VodPolicyTest,GenreTasteTest,TorrentIdentityTest,MetadataDiskTest,CatalogPagingTest,ChannelPinsTest,EpisodeNextTest,EpisodeLayoutTest,ReleaseRankTest,CatalogRetryTest,DescriptorHttpTest,SavedTorrentKeyTest,MediaCatalogPolicyTest}.java
+          javac --release 17 -d /tmp/kinolite-checks app/src/main/java/org/kinolite/probe/{PlaybackOrder,ResumeHistory,PlaylistInput,XmltvWindow,TorrentReadWindow,ChannelNavigation,TrackerLibrary,CatalogCache,CatalogRefresh,TorrentResume,TorrentFileOrder,ArchiveRecent,ReleaseFacts,GuideInput,MagnetInput,HomeShelf,VodPolicy,GenreTaste,TorrentIdentity,MetadataDisk,CatalogPaging,ChannelPins,EpisodeNext,EpisodeLayout,ReleaseRank,CatalogRetry,DescriptorHttp,SavedTorrentKey,MediaCatalogPolicy,MediaSeeds,RussianVideoCatalog}.java tools/{PlaybackOrderTest,ResumeHistoryTest,PlaylistInputTest,XmltvWindowTest,TorrentReadWindowTest,ChannelNavigationTest,TrackerLibraryTest,CatalogCacheTest,CatalogRefreshTest,TorrentResumeTest,TorrentFileOrderTest,ArchiveRecentTest,ReleaseFactsTest,GuideInputTest,MagnetInputTest,HomeShelfTest,VodPolicyTest,GenreTasteTest,TorrentIdentityTest,MetadataDiskTest,CatalogPagingTest,ChannelPinsTest,EpisodeNextTest,EpisodeLayoutTest,ReleaseRankTest,CatalogRetryTest,DescriptorHttpTest,SavedTorrentKeyTest,MediaCatalogPolicyTest,RussianVideoCatalogTest}.java
           java -cp /tmp/kinolite-checks org.kinolite.probe.PlaybackOrderTest
           java -cp /tmp/kinolite-checks org.kinolite.probe.ResumeHistoryTest
           java -cp /tmp/kinolite-checks org.kinolite.probe.PlaylistInputTest
@@ -98,6 +98,7 @@ jobs:
           java -cp /tmp/kinolite-checks org.kinolite.probe.DescriptorHttpTest
           java -cp /tmp/kinolite-checks org.kinolite.probe.SavedTorrentKeyTest
           java -cp /tmp/kinolite-checks org.kinolite.probe.MediaCatalogPolicyTest
+          java -cp /tmp/kinolite-checks org.kinolite.probe.RussianVideoCatalogTest
   torrent-spike:
     runs-on: ubuntu-latest
     timeout-minutes: 20

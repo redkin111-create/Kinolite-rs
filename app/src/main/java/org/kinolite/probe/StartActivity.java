@@ -31,18 +31,19 @@ public final class StartActivity extends Activity {
         TextView sub=TvUi.label(this,"Телевидение, кино и ваши файлы",15,TvUi.MUTED);root.addView(sub);
         LinearLayout nav=new LinearLayout(this);nav.setPadding(0,dp(10),0,dp(10));
         tv=navCard(nav,"Телевидение","Эфир и программа",()->startActivity(new Intent(this,HomeActivity.class)));
-        navCard(nav,"Фильмы","Каталог и поиск",()->media(false,false));
-        navCard(nav,"Сериалы","Сезоны и серии",()->media(true,false));root.addView(nav);
+        navCard(nav,"Фильмы","Русскоязычное видео",()->russian(false));
+        navCard(nav,"Сериалы","Русскоязычные серии",()->russian(true));root.addView(nav);
         recentShelf=new LinearLayout(this);recentShelf.setOrientation(LinearLayout.VERTICAL);root.addView(recentShelf);
         recentNote=shelfHeading(recentShelf,"Продолжить просмотр","");
         recentRow=new LinearLayout(this);recentShelf.addView(recentRow);recentShelf.setVisibility(View.GONE);
-        openNote=shelfHeading(root,"Открытое кино","Свободные фильмы • без подписки");
+        openNote=shelfHeading(root,"Русское кино","Официальные публикации");
         openRow=new LinearLayout(this);root.addView(openRow);
         LinearLayout more=new LinearLayout(this);Button browse=TvUi.button(this,"Каталог фильмов");browse.setOnClickListener(v->media(false,false));more.addView(browse,new LinearLayout.LayoutParams(dp(166),dp(42)));Button releases=TvUi.button(this,"Каталоги раздач");releases.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Каталоги раздач").setItems(new String[]{"Фильмы","Сериалы"},(d,i)->library(i==1,false)).setNegativeButton("Назад",null).show());LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(dp(180),dp(42));rp.setMargins(dp(8),0,0,0);more.addView(releases,rp);root.addView(more);
         scroll.addView(root);SafeInsets.apply(root);setContentView(scroll);
         if(state==null)tv.requestFocus();
     }
     private int dp(int value){return TvUi.dp(this,value);}
+    private void russian(boolean series){startActivity(new Intent(this,RussianCinemaActivity.class).putExtra("series",series));}
     private void media(boolean series,boolean saved){startActivity(new Intent(this,MediaLibraryActivity.class).putExtra("series",series).putExtra("saved",saved));}
     private void cinema(boolean series){startActivity(new Intent(this,CinemaActivity.class).putExtra("series",series));}
     private void library(boolean series,boolean saved){startActivity(new Intent(this,TrackerLibraryActivity.class).putExtra("series",series).putExtra("saved",saved));}
@@ -80,7 +81,7 @@ public final class StartActivity extends Activity {
         List<ArchiveRecent.Entry> entries=ArchiveRecent.decode(getSharedPreferences("archive_recent",MODE_PRIVATE).getString("entries","")).entries();
         recentRow.removeAllViews();recentShelf.setVisibility(entries.isEmpty()?View.GONE:View.VISIBLE);recentNote.setText("Возобновление после проверки источника");
         for(ArchiveRecent.Entry e:entries.subList(0,Math.min(3,entries.size())))card(recentRow,e.title,HomeShelf.time(e.position),()->startActivity(new Intent(this,TorrentActivity.class).putExtra("archive_id",e.id).putExtra("recent_digest",e.digest).putExtra("recent_index",e.index)));
-        openRow.removeAllViews();openNote.setText("Свободные фильмы • без подписки");for(OpenCinema.Entry item:OpenCinema.starters().subList(0,Math.min(3,OpenCinema.starters().size())))previewCard(openRow,item);
+        openRow.removeAllViews();openNote.setText("Мосфильм • плеер RUTUBE");List<RussianVideoCatalog.Work> films=RussianVideoCatalog.list(false,"");for(RussianVideoCatalog.Work item:films.subList(0,Math.min(3,films.size())))card(openRow,item.title,item.year+" • "+item.publisher,()->startActivity(new Intent(this,PublisherPlayerActivity.class).putExtra("work",item.key).putExtra("index",0)));
     }
     @Override protected void onResume(){super.onResume();fill();}
 }
