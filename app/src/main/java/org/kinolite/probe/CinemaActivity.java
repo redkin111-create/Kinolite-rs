@@ -36,6 +36,7 @@ public final class CinemaActivity extends Activity {
     private Future<?> pending;
     @Override public void onCreate(Bundle state){
         super.onCreate(state);series=getIntent().getBooleanExtra("series",false);worker.allowCoreThreadTimeOut(true);
+        if(state==null)query=MediaCatalogPolicy.query(getIntent().getStringExtra("initial_query"));
         if(state!=null){query=state.getString("query","");offset=state.getInt("offset");episodes=state.getBoolean("episodes");seriesId=state.getString("series_id","");}
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(TvUi.BG);root.setPadding(dp(12),dp(6),dp(12),dp(6));
         LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);

@@ -53,7 +53,7 @@ public final class TrackerLibraryActivity extends Activity {
         LinearLayout controls=new LinearLayout(this);controls.setGravity(Gravity.CENTER_VERTICAL);controls.setPadding(0,dp(8),0,dp(8));
         query=new EditText(this);query.setSingleLine(true);query.setTextColor(Color.WHITE);query.setTextSize(15);query.setHint("Поиск по названию");query.setHintTextColor(TvUi.MUTED);
         query.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(128)});
-        if(state!=null)query.setText(state.getString("query",""));
+        if(state!=null)query.setText(state.getString("query",""));else query.setText(MediaCatalogPolicy.query(getIntent().getStringExtra("query")));
         query.setImeOptions(EditorInfo.IME_ACTION_SEARCH);query.setOnEditorActionListener((v,a,e)->{if(a!=EditorInfo.IME_ACTION_SEARCH)return false;render();return true;});
         controls.addView(query,new LinearLayout.LayoutParams(0,dp(42),1));
         Button find=TvUi.button(this,"Найти");find.setOnClickListener(v->render());controls.addView(find,new LinearLayout.LayoutParams(dp(76),dp(42)));

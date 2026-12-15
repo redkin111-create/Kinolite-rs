@@ -25,14 +25,14 @@ public final class StartActivity extends Activity {
         TextView brand=TvUi.label(this,"KinoLite RS",20,TvUi.ACCENT);brand.setTypeface(Typeface.DEFAULT,Typeface.BOLD);header.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
         Button files=TvUi.button(this,"Мои файлы");files.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Мои файлы").setItems(new String[]{"Открыть файл или ссылку","Сохранённые источники"},(d,i)->startActivity(new Intent(this,i==0?TorrentActivity.class:SavedSourcesActivity.class))).setNegativeButton("Назад",null).show());header.addView(files,new LinearLayout.LayoutParams(dp(124),dp(40)));
         Button favorites=TvUi.button(this,"Избранное");favorites.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Избранное")
-            .setItems(new String[]{"Фильмы","Сериалы"},(d,i)->library(i==1,true)).setNegativeButton("Назад",null).show());LinearLayout.LayoutParams favParams=new LinearLayout.LayoutParams(dp(110),dp(40));favParams.setMargins(dp(8),0,0,0);header.addView(favorites,favParams);
+            .setItems(new String[]{"Фильмы","Сериалы"},(d,i)->media(i==1,true)).setNegativeButton("Назад",null).show());LinearLayout.LayoutParams favParams=new LinearLayout.LayoutParams(dp(110),dp(40));favParams.setMargins(dp(8),0,0,0);header.addView(favorites,favParams);
         root.addView(header);
         TextView heading=TvUi.label(this,"Смотреть",28,Color.WHITE);heading.setTypeface(Typeface.DEFAULT,Typeface.BOLD);heading.setPadding(0,dp(8),0,dp(2));root.addView(heading);
         TextView sub=TvUi.label(this,"Телевидение, кино и ваши файлы",15,TvUi.MUTED);root.addView(sub);
         LinearLayout nav=new LinearLayout(this);nav.setPadding(0,dp(10),0,dp(10));
         tv=navCard(nav,"Телевидение","Эфир и программа",()->startActivity(new Intent(this,HomeActivity.class)));
-        navCard(nav,"Фильмы","Открытое кино",()->cinema(false));
-        navCard(nav,"Сериалы","Сезоны и серии",()->cinema(true));root.addView(nav);
+        navCard(nav,"Фильмы","Каталог и поиск",()->media(false,false));
+        navCard(nav,"Сериалы","Сезоны и серии",()->media(true,false));root.addView(nav);
         recentShelf=new LinearLayout(this);recentShelf.setOrientation(LinearLayout.VERTICAL);root.addView(recentShelf);
         recentNote=shelfHeading(recentShelf,"Продолжить просмотр","");
         recentRow=new LinearLayout(this);recentShelf.addView(recentRow);recentShelf.setVisibility(View.GONE);
@@ -43,6 +43,7 @@ public final class StartActivity extends Activity {
         if(state==null)tv.requestFocus();
     }
     private int dp(int value){return TvUi.dp(this,value);}
+    private void media(boolean series,boolean saved){startActivity(new Intent(this,MediaLibraryActivity.class).putExtra("series",series).putExtra("saved",saved));}
     private void cinema(boolean series){startActivity(new Intent(this,CinemaActivity.class).putExtra("series",series));}
     private void library(boolean series,boolean saved){startActivity(new Intent(this,TrackerLibraryActivity.class).putExtra("series",series).putExtra("saved",saved));}
     private Button navCard(LinearLayout parent,String name,String hint,Runnable action){
