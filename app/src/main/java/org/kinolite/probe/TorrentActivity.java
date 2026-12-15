@@ -50,7 +50,7 @@ public final class TorrentActivity extends Activity {
     private Button pick,catalog;
     private AlertDialog choice;
     private final Runnable poll=new Runnable(){public void run(){pollStatus();}};
-    private final Runnable saveTick=new Runnable(){public void run(){if(active&&playing&&player!=null){saveProgress();ui.postDelayed(this,SAVE_INTERVAL_MS);}}};
+    private final Runnable saveTick=new Runnable(){public void run(){if(active&&playing&&player!=null){try{saveProgress();}catch(RuntimeException ignored){}ui.postDelayed(this,SAVE_INTERVAL_MS);}}};
     @Override public void onCreate(Bundle state){
         super.onCreate(state);getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         FrameLayout root=new FrameLayout(this);root.setBackgroundColor(Color.BLACK);
@@ -134,13 +134,20 @@ public final class TorrentActivity extends Activity {
                 if(files.length()==0||files.length()>128){fail("Видеофайлы не найдены.");return;}
                 ArrayList<String> labels=new ArrayList<>();ArrayList<String> names=new ArrayList<>();ArrayList<Integer> indices=new ArrayList<>();
                 ResumeHistory history=history();
+                ArrayList<TorrentFileOrder.Entry> entries=new ArrayList<>();
+                java.util.HashSet<Integer> seen=new java.util.HashSet<>();
                 for(int i=0;i<files.length();i++){
                     JSONObject file=files.getJSONObject(i);
                     long size=file.getLong("size");int index=file.getInt("index");
                     String name=file.getString("name");
-                    if(index<0||size<=1||size>MAX_SIZE||name.length()>1024)continue;
+                    if(index<0||size<=1||size>MAX_SIZE||name.isEmpty()||name.length()>1024||!seen.add(index))continue;
+                    entries.add(new TorrentFileOrder.Entry(index,name,size));
+                }
+                for(TorrentFileOrder.Entry entry:TorrentFileOrder.sorted(entries)){
+                    String name=entry.name;int index=entry.index;long size=entry.size;
                     long position=history.get(descriptorId,TorrentResume.fileKey(index));
-                    labels.add(name+"  /  "+String.format(Locale.ROOT,"%.1f МиБ",size/1048576.0)+(position>0?"\nПродолжить с "+formatTime(position):""));names.add(name);indices.add(index);
+                    String episode=TorrentFileOrder.episodeLabel(name);
+                    labels.add((episode.isEmpty()?"":episode+"\n")+name+"  /  "+String.format(Locale.ROOT,"%.1f МиБ",size/1048576.0)+(position>0?"\nПродолжить с "+formatTime(position):""));names.add(name);indices.add(index);
                 }
                 if(indices.isEmpty()){fail("Подходящие видеофайлы отсутствуют.");return;}
                 if(indices.size()==1){if(selectFile(indices.get(0),names.get(0)))ui.postDelayed(poll,300);return;}
