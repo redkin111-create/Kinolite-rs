@@ -57,7 +57,7 @@ jobs:
       - name: Host Java policy checks
         run: |
           mkdir -p /tmp/kinolite-checks
-          javac --release 17 -d /tmp/kinolite-checks app/src/main/java/org/kinolite/probe/{PlaybackOrder,PlaylistInput,XmltvWindow,ChannelNavigation,ChannelPins,GuideInput,FederalTv}.java tools/{PlaybackOrderTest,PlaylistInputTest,XmltvWindowTest,ChannelNavigationTest,ChannelPinsTest,GuideInputTest,FederalTvTest}.java
-          for name in PlaybackOrder PlaylistInput XmltvWindow ChannelNavigation ChannelPins GuideInput FederalTv; do
+          javac --release 17 -d /tmp/kinolite-checks app/src/main/java/org/kinolite/probe/{PlaybackOrder,PlaylistInput,XmltvWindow,ChannelNavigation,ChannelPins,GuideInput,FederalTv,SourceHash}.java tools/{PlaybackOrderTest,PlaylistInputTest,XmltvWindowTest,ChannelNavigationTest,ChannelPinsTest,GuideInputTest,FederalTvTest,SourceHashTest}.java
+          for name in PlaybackOrder PlaylistInput XmltvWindow ChannelNavigation ChannelPins GuideInput FederalTv SourceHash; do
             java -cp /tmp/kinolite-checks org.kinolite.probe.${name}Test
           done

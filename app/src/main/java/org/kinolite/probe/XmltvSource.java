@@ -58,7 +58,7 @@ final class XmltvSource {
     }
     private static File cache(Context c,String url){
         // Hash keeps signed query strings out of the filename and separates changed sources.
-        return new File(directory(c),TorrentResume.identity(url.getBytes(StandardCharsets.UTF_8))+".xml");
+        return new File(directory(c),SourceHash.identity(url.getBytes(StandardCharsets.UTF_8))+".xml");
     }
     private static String url(Context c)throws IOException,GeneralSecurityException{
         PlaylistStore.Source source=PlaylistStore.guide(c).load();

@@ -26,7 +26,7 @@ public final class HomeActivity extends Activity {
     private final ArrayList<CatalogSnapshot.Item> visibleItems=new ArrayList<>();
     private List<CatalogSnapshot.Item> directory=Collections.emptyList();
     private GridView list;
-    private TextView status,guide,sectionTitle;
+    private TextView status,guide,sectionTitle,emptyView;
     private EditText search;
     private Button importM3u,groupButton,lastChannelButton,allButton,federalButton,favoritesButton;
     @Override public void onCreate(Bundle saved){
@@ -47,12 +47,12 @@ public final class HomeActivity extends Activity {
         federalButton=TvUi.button(this,"Федеральные");federalButton.setOnClickListener(v->filter(false,true,null));add(controls,federalButton,128);
         favoritesButton=TvUi.button(this,"Избранное");favoritesButton.setOnClickListener(v->filter(true,false,null));add(controls,favoritesButton,110);
         groupButton=TvUi.button(this,"Категории");groupButton.setSingleLine(true);groupButton.setEllipsize(TextUtils.TruncateAt.END);groupButton.setOnClickListener(v->chooseGroup());add(controls,groupButton,122);
-        search=new EditText(this);search.setSingleLine(true);search.setTextSize(15);search.setTextColor(Color.WHITE);search.setHintTextColor(TvUi.MUTED);search.setHint("Поиск каналов");search.setText(channelQuery);
+        search=new EditText(this);search.setSingleLine(true);search.setTextSize(15);search.setTextColor(Color.WHITE);search.setHintTextColor(TvUi.MUTED);search.setHint("Поиск по всем каналам");search.setText(channelQuery);
         search.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(128)});search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
         search.setOnEditorActionListener((v,a,e)->{if(a!=EditorInfo.IME_ACTION_SEARCH)return false;list.requestFocus();return true;});
         search.addTextChangedListener(new android.text.TextWatcher(){
             public void beforeTextChanged(CharSequence s,int start,int count,int after){}
-            public void onTextChanged(CharSequence s,int start,int before,int count){if(!updatingSearch){channelQuery=s.toString();renderRows();}}
+            public void onTextChanged(CharSequence s,int start,int before,int count){if(!updatingSearch){channelQuery=s.toString();if(!channelQuery.trim().isEmpty()){federalOnly=false;favoritesOnly=false;selectedGroup=null;}clearGuide();renderRows();}}
             public void afterTextChanged(android.text.Editable e){}
         });
         LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(0,dp(42),1);sp.setMargins(dp(10),0,0,0);controls.addView(search,sp);root.addView(controls);
@@ -81,10 +81,16 @@ public final class HomeActivity extends Activity {
                 renderRows();int at=ChannelNavigation.index(visibleItems,item.id);if(at>=0)list.setSelection(at);
             }).setNegativeButton("Назад",null).show();return true;
         });
-        root.addView(list,new LinearLayout.LayoutParams(-1,0,1));SafeInsets.apply(root);setContentView(root);
+        FrameLayout content=new FrameLayout(this);
+        content.addView(list,new FrameLayout.LayoutParams(-1,-1));
+        TextView empty=TvUi.label(this,"",18,TvUi.MUTED);empty.setGravity(Gravity.CENTER);empty.setPadding(dp(24),dp(12),dp(24),dp(12));content.addView(empty,new FrameLayout.LayoutParams(-1,-1));empty.setVisibility(View.GONE);
+        list.setEmptyView(empty);emptyView=empty;
+        root.addView(content,new LinearLayout.LayoutParams(-1,0,1));
+        TextView help=TvUi.label(this,"OK — смотреть     ·     Удержание OK — избранное и программа",12,TvUi.MUTED);help.setGravity(Gravity.CENTER);help.setPadding(0,dp(4),0,0);root.addView(help);
+        SafeInsets.apply(root);setContentView(root);
     }
     private void add(LinearLayout parent,Button b,int width){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(width),dp(40));lp.setMargins(0,0,dp(6),0);parent.addView(b,lp);}
-    private void filter(boolean favorites,boolean federal,String group){if(importing)return;favoritesOnly=favorites;federalOnly=federal;selectedGroup=group;clearGuide();renderRows();list.requestFocus();}
+    private void filter(boolean favorites,boolean federal,String group){if(importing)return;favoritesOnly=favorites;federalOnly=federal;selectedGroup=group;channelQuery="";updatingSearch=true;search.setText("");updatingSearch=false;clearGuide();renderRows();list.requestFocus();}
     private void load(){
         if(!started)return;clearGuide();int token=++generation;if(pending!=null)pending.cancel(true);worker.purge();
         status.setText("Загрузка…");pending=worker.submit(()->{
@@ -112,6 +118,7 @@ public final class HomeActivity extends Activity {
         sectionTitle.setText(favoritesOnly?"Избранное":federalOnly?"Федеральные каналы":selectedGroup==null?"Телеканалы":selectedGroup);
         int nativeCount=0;for(CatalogSnapshot.Item i:visibleItems)if(!OfficialLivePages.isWeb(i.id))nativeCount++;
         status.setText("ok".equals(snapshot.status)?nativeCount+" IPTV · "+(visibleItems.size()-nativeCount)+" веб":message(snapshot)+" · "+(visibleItems.size()-nativeCount)+" веб");
+        emptyView.setText(favoritesOnly?"Нет избранных каналов\nУдерживайте OK на нужном канале":channelQuery.trim().isEmpty()?"Нет каналов в этой категории":"Ничего не найдено\nПопробуйте другое название");
         list.setAdapter(TvUi.channelGrid(this,new ArrayList<>(visibleItems),pinned));
         if(selected!=null){int at=ChannelNavigation.index(visibleItems,selected);if(at>=0)list.setSelection(at);}
         String last=ChannelPins.resolve(channelKeys,ChannelPreferences.last(this));int at=ChannelNavigation.index(snapshot.items,last);lastChannelButton.setVisibility(at>=0?View.VISIBLE:View.GONE);

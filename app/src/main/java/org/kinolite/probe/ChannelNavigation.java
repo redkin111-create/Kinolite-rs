@@ -1,13 +1,11 @@
 package org.kinolite.probe;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 final class ChannelNavigation {
     interface Row { String id(); String title(); String group(); }
     private ChannelNavigation(){}
     static boolean matches(Row item,String group,String query){
-        return (group==null||group.equals(item.group()))&&(query==null||query.trim().isEmpty()||
-            item.title().toLowerCase(Locale.ROOT).contains(query.trim().toLowerCase(Locale.ROOT)));
+        return (group==null||group.equals(item.group()))&&FederalTv.matches(item.title(),query);
     }
     static <T extends Row> List<T> select(List<T> all,String group,String query,String current){
         ArrayList<T> out=new ArrayList<>();boolean found=false;

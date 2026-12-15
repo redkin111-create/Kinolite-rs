@@ -48,7 +48,13 @@ final class OfficialLivePages {
         {"Мульт HD","https://start.ru/channel/mult-hd","","Детские"},
         {"Мультимузыка","https://start.ru/channel/multimuzyka","","Детские"},
         {"КиноМульт","https://start.ru/channel/kinomult","","Детские"},
-        {"Baby Time","https://start.ru/channel/baby-time","","Детские"}
+        {"Baby Time","https://start.ru/channel/baby-time","","Детские"},
+        {"Первый канал","https://premier.one/tv/pervyi","","Основные"},
+        {"Россия 1","https://premier.one/tv/rossiya_1","","Основные"},
+        {"НТВ","https://premier.one/tv/ntv","","Основные"},
+        {"Россия Культура","https://start.ru/channel/kultura","","Основные"},
+        {"Россия 24","https://premier.one/tv/rossiya_24","","Новости"},
+        {"Звезда","https://premier.one/tv/zvezda","","Основные"}
     };
     static boolean isWeb(String id){return id!=null&&id.matches("web:[0-9]{1,3}");}
     private static String[] lookup(String id){

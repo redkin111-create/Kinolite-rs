@@ -93,7 +93,7 @@ final class TvUi {
                     subtitle=label(c,"",11,MUTED);subtitle.setSingleLine(true);subtitle.setEllipsize(android.text.TextUtils.TruncateAt.END);subtitle.setPadding(dp(c,4),dp(c,2),dp(c,4),0);card.addView(subtitle);
                     card.setTag(new View[]{fallback,title,subtitle,logo});
                 }
-                CatalogSnapshot.Item item=getItem(pos);fallback.setText(item.title);title.setText((pinned.contains(item.id)?"★ ":"")+item.title);boolean web=OfficialLivePages.isWeb(item.id);subtitle.setText(web?"Веб-эфир • браузер":("IPTV · "+(item.group.isEmpty()?"Телеканал":item.group)));if(web)OfficialLivePages.bindLogo(logo,item.id);else ChannelLogos.bind(c,logo,item.id);return card;
+                CatalogSnapshot.Item item=getItem(pos);fallback.setText(item.title);title.setText((pinned.contains(item.id)?"★ ":"")+item.title);boolean web=OfficialLivePages.isWeb(item.id);subtitle.setText(web?"Веб-эфир • браузер":("IPTV · "+(item.group.isEmpty()?"Телеканал":item.group.equals("Кино и сериалы")?"Киноканалы":item.group)));if(web)OfficialLivePages.bindLogo(logo,item.id);else ChannelLogos.bind(c,logo,item.id);return card;
             }
         };
     }

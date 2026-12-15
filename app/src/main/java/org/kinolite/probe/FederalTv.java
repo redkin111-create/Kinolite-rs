@@ -26,12 +26,12 @@ final class FederalTv {
         {"ТНТ","ТНТ HD"},
         {"Муз-ТВ","Муз ТВ","МУЗТВ"}
     };
+    private static final Map<String,Integer> RANKS=new HashMap<>();
+    static {for(int i=0;i<NAMES.length;i++)for(String alias:NAMES[i])RANKS.put(normalize(alias),i);}
     private FederalTv(){}
     static String normalize(String s){return Normalizer.normalize(s==null?"":s,Normalizer.Form.NFKC).toLowerCase(Locale.ROOT).replace('ё','е').replaceAll("[^\\p{L}\\p{N}]+","");}
     static int rank(String name){
-        String key=normalize(name);if(key.isEmpty())return -1;
-        for(int i=0;i<NAMES.length;i++)for(String alias:NAMES[i])if(key.equals(normalize(alias)))return i;
-        return -1;
+        Integer n=RANKS.get(normalize(name));return n==null?-1:n;
     }
     static String identity(String name){int n=rank(name);return n<0?normalize(name):"federal:"+n;}
     static boolean matches(String name,String query){
