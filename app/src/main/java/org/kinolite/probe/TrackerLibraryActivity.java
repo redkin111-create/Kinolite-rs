@@ -66,7 +66,8 @@ public final class TrackerLibraryActivity extends Activity {
             String[] names={"Любое","480p","576p","720p","1080p","2160p"};int[] values={0,480,576,720,1080,2160};
             new AlertDialog.Builder(this).setTitle("Качество по названию раздачи").setItems(names,(d,i)->{quality=values[i];qualities.setText(quality==0?"Качество":quality+"p");render();}).setNegativeButton("Назад",null).show();
         });tabs.addView(qualities,new LinearLayout.LayoutParams(dp(100),dp(38)));
-        saved=TvUi.button(this,savedOnly?"Все":"Избранное");saved.setOnClickListener(v->{savedOnly=!savedOnly;saved.setText(savedOnly?"Все":"Избранное");render();});tabs.addView(saved,new LinearLayout.LayoutParams(dp(112),dp(38)));root.addView(tabs);
+        saved=TvUi.button(this,savedOnly?"Все":"Избранное");saved.setOnClickListener(v->{savedOnly=!savedOnly;saved.setText(savedOnly?"Все":"Избранное");render();});tabs.addView(saved,new LinearLayout.LayoutParams(dp(112),dp(38)));
+        Button similar=TvUi.button(this,"Похожие");similar.setOnClickListener(v->similar());tabs.addView(similar,new LinearLayout.LayoutParams(dp(95),dp(38)));root.addView(tabs);
         status=TvUi.label(this,"",12,TvUi.MUTED);status.setMaxLines(2);root.addView(status);
         FrameLayout content=new FrameLayout(this);
         grid=new GridView(this);grid.setNumColumns(GridView.AUTO_FIT);grid.setColumnWidth(dp(145));grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);grid.setHorizontalSpacing(dp(10));grid.setVerticalSpacing(dp(10));grid.setPadding(dp(2),dp(8),dp(2),dp(8));grid.setClipToPadding(false);
@@ -260,6 +261,21 @@ public final class TrackerLibraryActivity extends Activity {
         if(!favorites.remove(k)){if(favorites.size()>=300){Toast.makeText(this,"Избранное заполнено",Toast.LENGTH_SHORT).show();return;}favorites.add(k);}
         getPreferences(MODE_PRIVATE).edit().putStringSet("favorites",new HashSet<>(favorites)).apply();render();
     }
+    private void similar(){
+        Map<String,Set<Integer>> genres=new HashMap<>();
+        for(Map.Entry<String,MovieMetadata.Entry> e:metadata.entrySet())if(e.getValue()!=null&&!e.getValue().genres.isEmpty())genres.put(e.getKey(),e.getValue().genres);
+        Map<String,TrackerLibrary.Work> byKey=new LinkedHashMap<>();
+        List<TrackerLibrary.Release> candidates=new ArrayList<>();
+        for(TrackerLibrary.Release r:rows)if(ReleaseFacts.matches(r.raw,quality))candidates.add(r);
+        for(TrackerLibrary.Work w:TrackerLibrary.group(candidates,"",true))byKey.put(w.first.key(),w);
+        List<String> ranked=GenreTaste.rank(new ArrayList<>(byKey.keySet()),favorites,genres,12);
+        if(ranked.isEmpty()){
+            new AlertDialog.Builder(this).setTitle("Похожие на избранное").setMessage("Для подборки нужны известные жанры TMDB. Добавьте произведения с загруженными метаданными в избранное и откройте другие карточки. Если совпадений пока нет, ничего не подставляем автоматически.").setPositiveButton("Закрыть",null).show();return;
+        }
+        String[] labels=new String[ranked.size()];
+        for(int i=0;i<labels.length;i++){TrackerLibrary.Release r=byKey.get(ranked.get(i)).first;labels[i]=r.title+(r.year.isEmpty()?"":" ("+r.year+")");}
+        new AlertDialog.Builder(this).setTitle("Похожие на избранное").setItems(labels,(d,i)->details(byKey.get(ranked.get(i)))).setNegativeButton("Назад",null).show();
+    }
     private void details(TrackerLibrary.Work work){
         MovieMetadata.Entry m=metadata.get(work.first.key());TrackerLibrary.Release a=archive(work);
         ScrollView scroll=new ScrollView(this);LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.HORIZONTAL);body.setPadding(dp(16),dp(8),dp(16),dp(8));
@@ -277,6 +293,11 @@ public final class TrackerLibraryActivity extends Activity {
             .setPositiveButton(a!=null?"Смотреть":"Варианты",(dialog,w)->{if(a!=null)startActivity(new Intent(this,TorrentActivity.class).putExtra("archive_id",a.id));else variants(work);})
             .setNeutralButton(favorites.contains(work.first.key())?"Убрать":"В избранное",(dialog,w)->toggle(work))
             .setNegativeButton("Назад",null).create();
+        if(a==null){
+            Button searchOpen=TvUi.button(this,"Найти открытое видео");
+            LinearLayout.LayoutParams action=new LinearLayout.LayoutParams(-1,dp(42));action.setMargins(0,dp(10),0,0);info.addView(searchOpen,action);
+            searchOpen.setOnClickListener(v->{d.dismiss();startActivity(new Intent(this,TorrentActivity.class).putExtra("archive_query",work.first.title));});
+        }
         d.show();
     }
     private void variants(TrackerLibrary.Work work){

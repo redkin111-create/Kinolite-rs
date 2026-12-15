@@ -6,6 +6,7 @@ import java.net.URI;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.TimeUnit;
+import java.util.*;
 import javax.net.ssl.HttpsURLConnection;
 
 /** Optional TMDB enrichment. Bearer token is held only in process memory.
@@ -13,8 +14,8 @@ import javax.net.ssl.HttpsURLConnection;
 final class MovieMetadata {
     static volatile String token="";
     static final class Entry {
-        final String poster,overview; final int id;
-        Entry(int id,String poster,String overview){this.id=id;this.poster=poster;this.overview=overview;}
+        final String poster,overview; final int id; final Set<Integer> genres;
+        Entry(int id,String poster,String overview,Set<Integer> genres){this.id=id;this.poster=poster;this.overview=overview;this.genres=Collections.unmodifiableSet(new HashSet<>(genres));}
     }
     private MovieMetadata(){}
     static Entry fetch(TrackerLibrary.Release r,String credential)throws Exception{
@@ -49,7 +50,9 @@ final class MovieMetadata {
                 String path=row.optString("poster_path","");
                 String poster=path.matches("/[A-Za-z0-9_-]{1,120}\\.(jpg|png|webp)")?"https://image.tmdb.org/t/p/w342"+path:"";
                 String overview=row.optString("overview","");if(overview.length()>3000)overview=overview.substring(0,3000);
-                result=new Entry(id,poster,overview);
+                Set<Integer> genres=new LinkedHashSet<>();JSONArray genreIds=row.optJSONArray("genre_ids");
+                if(genreIds!=null)for(int g=0;g<Math.min(genreIds.length(),20);g++){int value=genreIds.optInt(g,-1);if(value>0&&value<=100000)genres.add(value);}
+                result=new Entry(id,poster,overview,genres);
             }
             return result;
         }finally{c.disconnect();}
