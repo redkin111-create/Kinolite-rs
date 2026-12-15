@@ -104,9 +104,28 @@ async fn serve(c:&Control,rx:&mut async_mpsc::Receiver<Command>,meta:Vec<u8>,ses
     bounded(c,handle.wait_until_initialized()).await??;
     let mut stream=bounded(c,handle.clone().stream(selected)).await??;
     let mut position=0u64;
-    c.status(json!({"state":"ready","size":size,"progress":handle.stats().progress_bytes}));
+    let mut read_error=false;
+    let publish=|read_error:bool|{
+        let stats=handle.stats();
+        let (peers,seeders,rate)=stats.live.as_ref().map(|live|{
+            let peer=&live.snapshot.peer_stats;
+            (Some(peer.live),Some(peer.live_seeders),Some(live.download_speed.as_bytes()))
+        }).unwrap_or((None,None,None));
+        c.status(json!({"state":"ready","size":size,"progress":stats.progress_bytes,
+            "peers":peers,"seeders":seeders,"bytes_per_second":rate,"read_error":read_error}));
+    };
+    publish(false);
+    let mut last_check=std::time::Instant::now();
     loop{
-        match command(c,rx).await{
+        if last_check.elapsed()>=Duration::from_secs(2){
+            if fs2::available_space(dir)?<MARGIN/2{bail!("insufficient disk space")}
+            last_check=std::time::Instant::now();
+        }
+        let cmd=match timeout(Duration::from_secs(1),command(c,rx)).await{
+            Ok(cmd)=>cmd,
+            Err(_)=>{publish(read_error);continue},
+        };
+        match cmd{
             Some(Command::Select(_))=>{},
             Some(Command::Read(at,len,deadline,reply))=>{
                 if std::time::Instant::now()>=deadline{let _=reply.send(None);continue}
@@ -123,8 +142,9 @@ async fn serve(c:&Control,rx:&mut async_mpsc::Receiver<Command>,meta:Vec<u8>,ses
                     if got==0{bail!("unexpected eof")}
                     buf.truncate(got);Ok::<Vec<u8>,anyhow::Error>(buf)
                 }.await;
-                if result.is_err(){position=u64::MAX;}
-                c.status(json!({"state":"ready","size":size,"progress":handle.stats().progress_bytes}));
+                read_error=result.is_err();
+                if read_error{position=u64::MAX;}
+                publish(read_error);
                 let _=reply.send(result.ok());
             },
             None=>break,

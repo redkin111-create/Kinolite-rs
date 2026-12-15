@@ -45,6 +45,7 @@ public final class TorrentActivity extends Activity {
     private int requestedNext=-1;
     private Runnable pendingSwitch;
     private AlertDialog nextDialog;
+    private String nativeDetail="";
     private String descriptorId,historyId,fileKey,activeArchiveId;
     private int selectedFile=-1;
     private long lastSaved=-1;
@@ -126,7 +127,7 @@ public final class TorrentActivity extends Activity {
             String identity=TorrentResume.identity(descriptor);
             String infoHash=TorrentIdentity.infoHash(descriptor);
             runOnUiThread(()->{
-                if(token!=generation||isDestroyed()||isFinishing()||!active)return;
+                if(token!=generation||isDestroyed()||isFinishing())return;
                 input=null;
                 if(identity==null){fail("Не удалось получить разрешённый .torrent. Проверьте источник. Максимум 1 МиБ.");return;}
                 try{session=TorrentNative.begin(descriptor,new File(getCacheDir(),"torrent-v1").getAbsolutePath());}
@@ -184,7 +185,13 @@ public final class TorrentActivity extends Activity {
                 choice.setOnCancelListener(d->fail("Просмотр отменён."));choice.show();
             }else if("ready".equals(state)&&!playing){
                 long size=data.getLong("size");if(size<=0||size>MAX_SIZE){fail("Недопустимый размер видео.");return;}
-                startPlayer(size);return;
+                nativeDetail=describeTorrent(data);startPlayer(size);if(playing)ui.postDelayed(poll,1000);return;
+            }else if("ready".equals(state)&&playing){
+                nativeDetail=describeTorrent(data);
+                if(player!=null&&player.tracksPlayer().getPlaybackState()==androidx.media3.common.Player.STATE_BUFFERING){
+                    playbackStatus.setText("Буферизация…"+nativeDetail);
+                    playbackStatus.setVisibility(View.VISIBLE);
+                }
             }else if("error".equals(state)||"stopped".equals(state)){
                 String message;
                 switch(data.optString("code")){
@@ -197,8 +204,16 @@ public final class TorrentActivity extends Activity {
                 }
                 fail(message);return;
             }
-            ui.postDelayed(poll,300);
+            ui.postDelayed(poll,playing?1000:300);
         }catch(Exception|LinkageError e){fail("Ошибка торрент-движка.");}
+    }
+    private static String describeTorrent(JSONObject state){
+        long peers=state.optLong("peers",-1),seeders=state.optLong("seeders",-1),speed=state.optLong("bytes_per_second",-1);
+        StringBuilder text=new StringBuilder();
+        if(peers>=0){text.append("\nПиров: ").append(peers);if(seeders>=0)text.append("  ·  Сиды: ").append(seeders);}
+        if(speed>=0)text.append("\n").append(String.format(Locale.ROOT,"%.2f МиБ/с",speed/1048576.0));
+        if(state.optBoolean("read_error",false))text.append("\nОжидание данных или ошибка чтения");
+        return text.toString();
     }
     private boolean selectFile(int index,String name){
         if(session<=0||TorrentNative.select(session,index)!=1){fail("Не удалось выбрать видео.");return false;}
@@ -251,7 +266,7 @@ public final class TorrentActivity extends Activity {
                     else if(msg.startsWith("Первый кадр")){playbackStatus.setVisibility(View.GONE);}
                     else{playbackStatus.setText(msg);playbackStatus.setVisibility(View.VISIBLE);}
                 }
-                public void state(int state,boolean isPlaying){if(generation!=playbackGeneration||!playing)return;if(state==androidx.media3.common.Player.STATE_BUFFERING){playbackStatus.setText("Буферизация…");playbackStatus.setVisibility(View.VISIBLE);}else if(state==androidx.media3.common.Player.STATE_READY&&player!=null&&player.hasRenderedFrame())playbackStatus.setVisibility(View.GONE);}
+                public void state(int state,boolean isPlaying){if(generation!=playbackGeneration||!playing)return;if(state==androidx.media3.common.Player.STATE_BUFFERING){playbackStatus.setText("Буферизация…"+nativeDetail);playbackStatus.setVisibility(View.VISIBLE);}else if(state==androidx.media3.common.Player.STATE_READY&&player!=null&&player.hasRenderedFrame())playbackStatus.setVisibility(View.GONE);}
                 public void ended(){if(generation!=playbackGeneration||!playing)return;ended=true;try{saveProgress();}catch(RuntimeException ignored){}ui.post(()->{if(playing&&generation==playbackGeneration)episodeEnded();});}
             });
             long resume=positionFor(history(),fileKey);
@@ -279,18 +294,18 @@ public final class TorrentActivity extends Activity {
     private void episodeEnded(){
         int next=EpisodeNext.choose(currentFiles,selectedFile);
         if(next<0||currentDescriptor==null){fail("Просмотр завершён. Сеанс остановлен.");return;}
-        if(autoNext){switchEpisode(next);return;}
+        byte[] descriptor=currentDescriptor;String full=descriptorId,stable=historyId,archive=activeArchiveId;
+        // Stop immediately, even while the viewer considers the next episode.
+        fail("Серия завершена.");
+        if(autoNext){switchEpisode(next,descriptor,full,stable,archive);return;}
         nextDialog=new AlertDialog.Builder(this).setTitle("Серия завершена")
             .setMessage("Перейти к следующей серии этой же раздачи?")
-            .setPositiveButton("Следующая",(d,w)->{nextDialog=null;switchEpisode(next);})
-            .setNegativeButton("Остановить",(d,w)->{nextDialog=null;fail("Просмотр завершён.");}).create();
-        nextDialog.setOnCancelListener(d->{nextDialog=null;fail("Просмотр завершён.");});nextDialog.show();
+            .setPositiveButton("Следующая",(d,w)->{nextDialog=null;switchEpisode(next,descriptor,full,stable,archive);})
+            .setNegativeButton("Остановить",(d,w)->nextDialog=null).create();
+        nextDialog.setOnCancelListener(d->nextDialog=null);nextDialog.show();
     }
-    private void switchEpisode(int next){
-        if(!active||!playing||currentDescriptor==null||next<0)return;
-        // Only reuse the explicitly selected, already validated descriptor within this Activity.
-        byte[] descriptor=currentDescriptor;String full=descriptorId,stable=historyId,archive=activeArchiveId;
-        fail("Подготовка следующей серии…");
+    private void switchEpisode(int next,byte[] descriptor,String full,String stable,String archive){
+        if(!active||isFinishing()||isDestroyed()||session!=0||input!=null||switching||descriptor==null||next<0)return;
         switching=true;pick.setEnabled(false);catalog.setEnabled(false);
         int request=generation;long deadline=android.os.SystemClock.elapsedRealtime()+15000L;
         pendingSwitch=new Runnable(){public void run(){
@@ -319,7 +334,7 @@ public final class TorrentActivity extends Activity {
         playing=false;choosing=false;
         if(player!=null){SinglePlayer old=player;player=null;old.close();}
         descriptorId=null;historyId=null;fileKey=null;lastSaved=-1;ended=false;activeArchiveId=null;selectedFile=-1;
-        currentDescriptor=null;currentFiles=java.util.Collections.emptyList();requestedNext=-1;
+        currentDescriptor=null;currentFiles=java.util.Collections.emptyList();requestedNext=-1;nativeDetail="";
     }
     private void fail(String msg){
         stop();surface.setVisibility(View.GONE);top.setVisibility(View.GONE);playbackStatus.setVisibility(View.GONE);panel.setVisibility(View.VISIBLE);
@@ -339,7 +354,7 @@ public final class TorrentActivity extends Activity {
     }
     @Override protected void onPause(){
         active=false;
-        try{if(session!=0||playing||input!=null||switching)fail("Сеанс остановлен. Выберите торрент повторно.");}finally{super.onPause();}
+        try{if(session!=0||playing||input!=null||switching||nextDialog!=null)fail("Сеанс остановлен. Выберите торрент повторно.");}finally{super.onPause();}
     }
     @Override protected void onDestroy(){stop();worker.shutdownNow();ui.removeCallbacksAndMessages(null);super.onDestroy();}
 }
