@@ -26,3 +26,8 @@ torrent-host-test = []
 name = "torrent-actor-probe"
 path = "src/bin/torrent_actor_probe.rs"
 required-features = ["torrent-host-test"]
+
+# Generated from the checksum-pinned published crate by tools/prepare_rqbit.py.
+# Missing preparation is a hard error, never a fallback to unbounded magnet metadata.
+[patch.crates-io]
+librqbit = { path = "vendor/librqbit" }

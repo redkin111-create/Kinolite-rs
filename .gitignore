@@ -6,3 +6,6 @@ local.properties
 *.keystore
 
 app/src/main/jniLibs/
+
+core/vendor/
+**/__pycache__/

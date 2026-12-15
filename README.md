@@ -13,12 +13,13 @@ JDK 17, Android SDK 35, NDK 27.2.12479018, Gradle 8.9, Rust stable/cargo-ndk. An
 ```sh
 rustup target add aarch64-linux-android armv7-linux-androideabi
 cargo install cargo-ndk --locked
+python3 tools/prepare_rqbit.py
 cd core
 cargo ndk -t armeabi-v7a -t arm64-v8a --platform 28 -o ../app/src/main/jniLibs build --release
 cd ..
 gradle :app:assembleDebug :app:lintDebug
 ```
-GitHub Actions — только ручной workflow_dispatch. Эмуляторы не используются.
+Для core обязателен шаг подготовки librqbit: скрипт скачивает опубликованный пакет 9.1.0 с зафиксированной SHA-256, применяет ограниченный патч metadata discovery и создаёт игнорируемый core/vendor/librqbit. Cargo не подменяет его непатченной библиотекой. Нужен Python 3 и доступ к static.crates.io при подготовке. GitHub Actions — только ручной workflow_dispatch. Эмуляторы не используются.
 
 ## Следующий этап: 0.7.3 TV UI
 [План](docs/tv-ui-plan.md). Компактный каталог и новый полноэкранный IPTV player; код написан, не собран; APK 0.7.2 остаётся последней подтверждённой сборкой до новой приёмки.

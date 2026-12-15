@@ -22,6 +22,8 @@ jobs:
       - run: rustup toolchain install stable --profile minimal
       - run: rustup target add --toolchain stable aarch64-linux-android armv7-linux-androideabi
       - run: cargo +stable install cargo-ndk --locked
+      - name: Prepare checksum-pinned librqbit
+        run: python3 tools/prepare_rqbit.py
       - name: Build Rust JNI libraries
         working-directory: core
         run: |
@@ -50,6 +52,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rustup toolchain install stable --profile minimal
+      - run: python3 -m unittest discover -s tools -p test_prepare_rqbit.py
+      - run: python3 tools/prepare_rqbit.py
       - run: cargo +stable test --manifest-path core/Cargo.toml
       - name: Verify bundled IPTV assets
         run: python3 tools/check_bundled_sources.py
@@ -92,6 +96,7 @@ jobs:
         run: |
           command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
           python3 experiments/torrent-spike/local_seed_test.py experiments/torrent-spike/target/debug/kinolite-torrent-spike
+      - run: python3 tools/prepare_rqbit.py
       - name: Compile the Android session actor for host verification
         run: cargo +stable build --manifest-path core/Cargo.toml --features torrent-host-test --bin torrent-actor-probe
       - name: Verify the production session actor read, seek and cleanup
